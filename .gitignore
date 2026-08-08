@@ -1,0 +1,7 @@
+# Exclude sensitive EPAM recruitment email
+EPAM - 2026 - Trainee + Full Time Hiring - Test Shortlists.eml
+
+# General ignores
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db

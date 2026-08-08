@@ -1,0 +1,3357 @@
+    print(f"\nGrid Search Results:")
+    print(f"Time taken: {grid_time:.2f} seconds")
+    print(f"Best parameters: {grid_search.best_params_}")
+    print(f"Best score: {grid_search.best_score_:.4f}")
+    print(f"Total fits: {len(grid_search.cv_results_['params'])}")
+    
+    # Random Search
+    print("\n" + "="*60)
+    print("Running Random Search...")
+    start_time = time.time()
+    
+    random_search = RandomizedSearchCV(
+        RandomForestClassifier(random_state=42),
+        param_dist,
+        n_iter=20,  # Number of parameter settings sampled
+        cv=5,
+        scoring='accuracy',
+        n_jobs=-1,
+        random_state=42,
+        verbose=1
+    )
+    random_search.fit(X, y)
+    
+    random_time = time.time() - start_time
+    
+    print(f"\nRandom Search Results:")
+    print(f"Time taken: {random_time:.2f} seconds")
+    print(f"Best parameters: {random_search.best_params_}")
+    print(f"Best score: {random_search.best_score_:.4f}")
+    print(f"Total fits: {len(random_search.cv_results_['params'])}")
+    
+    # Comparison
+    print("\n" + "="*60)
+    print("COMPARISON:")
+    print(f"Grid Search: {grid_time:.2f}s, Score: {grid_search.best_score_:.4f}")
+    print(f"Random Search: {random_time:.2f}s, Score: {random_search.best_score_:.4f}")
+    print(f"Speed improvement: {grid_time/random_time:.2f}x faster with Random Search")
+
+compare_hyperparameter_search()
+```
+
+### Q29: Explain Regularization techniques (L1, L2, Elastic Net).
+```python
+import numpy as np
+from sklearn.linear_model import Ridge, Lasso, ElasticNet, LinearRegression
+from sklearn.datasets import make_regression
+from sklearn.model_selection import train_test_split
+import matplotlib.pyplot as plt
+
+def demonstrate_regularization():
+    # Generate data with many features
+    X, y = make_regression(n_samples=100, n_features=50, n_informative=10,
+                          noise=10, random_state=42)
+    
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=42)
+    
+    # Different regularization strengths
+    alphas = [0.001, 0.01, 0.1, 1, 10, 100]
+    
+    models = {
+        'No Regularization': LinearRegression(),
+        'L2 (Ridge)': Ridge(),
+        'L1 (Lasso)': Lasso(),
+        'Elastic Net': ElasticNet()
+    }
+    
+    # Train and evaluate models with different alphas
+    results = {name: {'train': [], 'test': [], 'coeffs': []} for name in models.keys()}
+    
+    for alpha in alphas:
+        for name, model_class in models.items():
+            if name == 'No Regularization':
+                model = model_class
+                if alpha != alphas[0]:  # Only train once
+                    continue
+            elif name == 'L2 (Ridge)':
+                model = Ridge(alpha=alpha)
+            elif name == 'L1 (Lasso)':
+                model = Lasso(alpha=alpha, max_iter=10000)
+            else:  # Elastic Net
+                model = ElasticNet(alpha=alpha, l1_ratio=0.5, max_iter=10000)
+            
+            model.fit(X_train, y_train)
+            
+            train_score = model.score(X_train, y_train)
+            test_score = model.score(X_test, y_test)
+            
+            results[name]['train'].append(train_score)
+            results[name]['test'].append(test_score)
+            
+            if hasattr(model, 'coef_'):
+                results[name]['coeffs'].append(model.coef_)
+    
+    # Plot results
+    fig, axes = plt.subplots(2, 2, figsize=(15, 10))
+    
+    # Plot 1: Training scores
+    ax = axes[0, 0]
+    for name in ['L2 (Ridge)', 'L1 (Lasso)', 'Elastic Net']:
+        ax.semilogx(alphas, results[name]['train'], marker='o', label=name)
+    ax.set_xlabel('Alpha (regularization strength)')
+    ax.set_ylabel('Training Score')
+    ax.set_title('Training Scores vs Alpha')
+    ax.legend()
+    ax.grid(True)
+    
+    # Plot 2: Test scores
+    ax = axes[0, 1]
+    for name in ['L2 (Ridge)', 'L1 (Lasso)', 'Elastic Net']:
+        ax.semilogx(alphas, results[name]['test'], marker='o', label=name)
+    ax.set_xlabel('Alpha (regularization strength)')
+    ax.set_ylabel('Test Score')
+    ax.set_title('Test Scores vs Alpha')
+    ax.legend()
+    ax.grid(True)
+    
+    # Plot 3: Coefficient paths for Lasso (L1)
+    ax = axes[1, 0]
+    coeffs = np.array(results['L1 (Lasso)']['coeffs']).T
+    for i in range(min(10, coeffs.shape[0])):  # Plot first 10 features
+        ax.semilogx(alphas, coeffs[i], marker='o', alpha=0.7)
+    ax.set_xlabel('Alpha (regularization strength)')
+    ax.set_ylabel('Coefficient Value')
+    ax.set_title('L1 (Lasso) Coefficient Paths - Sparse Solution')
+    ax.grid(True)
+    
+    # Plot 4: Coefficient paths for Ridge (L2)
+    ax = axes[1, 1]
+    coeffs = np.array(results['L2 (Ridge)']['coeffs']).T
+    for i in range(min(10, coeffs.shape[0])):  # Plot first 10 features
+        ax.semilogx(alphas, coeffs[i], marker='o', alpha=0.7)
+    ax.set_xlabel('Alpha (regularization strength)')
+    ax.set_ylabel('Coefficient Value')
+    ax.set_title('L2 (Ridge) Coefficient Paths - Shrinkage')
+    ax.grid(True)
+    
+    plt.tight_layout()
+    plt.show()
+    
+    # Count zero coefficients (sparsity)
+    print("\nCoefficient Sparsity (number of zero coefficients):")
+    print("-" * 60)
+    for name in ['L1 (Lasso)', 'L2 (Ridge)', 'Elastic Net']:
+        for i, alpha in enumerate(alphas):
+            if i < len(results[name]['coeffs']):
+                coeffs = results[name]['coeffs'][i]
+                n_zeros = np.sum(np.abs(coeffs) < 1e-10)
+                print(f"{name}, alpha={alpha:.3f}: {n_zeros}/{len(coeffs)} zeros")
+
+demonstrate_regularization()
+
+# Mathematical explanation
+print("\n" + "="*60)
+print("REGULARIZATION FORMULAS:")
+print("="*60)
+print("""
+Linear Regression Loss:
+    L = (1/2n) Σ(y_pred - y_true)²
+
+L2 Regularization (Ridge):
+    L = (1/2n) Σ(y_pred - y_true)² + α Σ(w²)
+    - Shrinks coefficients toward zero
+    - Keeps all features
+    - Good for multicollinearity
+
+L1 Regularization (Lasso):
+    L = (1/2n) Σ(y_pred - y_true)² + α Σ|w|
+    - Can set coefficients exactly to zero
+    - Feature selection
+    - Sparse solutions
+
+Elastic Net:
+    L = (1/2n) Σ(y_pred - y_true)² + α(r Σ|w| + (1-r)/2 Σ(w²))
+    - Combines L1 and L2
+    - r is L1 ratio (0 = Ridge, 1 = Lasso)
+""")
+```
+
+### Q30: What is Learning Rate Scheduling? Implement different strategies.
+```python
+import tensorflow as tf
+from tensorflow import keras
+import numpy as np
+import matplotlib.pyplot as plt
+
+def demonstrate_learning_rate_schedules():
+    # Load data
+    (X_train, y_train), (X_test, y_test) = keras.datasets.mnist.load_data()
+    X_train = X_train.reshape(-1, 784).astype('float32') / 255.0
+    X_test = X_test.reshape(-1, 784).astype('float32') / 255.0
+    
+    # Simple model
+    def create_model():
+        return keras.Sequential([
+            keras.layers.Dense(128, activation='relu', input_shape=(784,)),
+            keras.layers.Dropout(0.2),
+            keras.layers.Dense(10, activation='softmax')
+        ])
+    
+    # 1. Constant Learning Rate
+    print("Training with Constant LR...")
+    model1 = create_model()
+    model1.compile(
+        optimizer=keras.optimizers.Adam(learning_rate=0.001),
+        loss='sparse_categorical_crossentropy',
+        metrics=['accuracy']
+    )
+    history1 = model1.fit(X_train, y_train, epochs=20, validation_split=0.2, verbose=0)
+    
+    # 2. Step Decay
+    print("Training with Step Decay LR...")
+    def step_decay_schedule(epoch, lr):
+        if epoch % 5 == 0 and epoch > 0:
+            return lr * 0.5
+        return lr
+    
+    model2 = create_model()
+    model2.compile(
+        optimizer=keras.optimizers.Adam(learning_rate=0.001),
+        loss='sparse_categorical_crossentropy',
+        metrics=['accuracy']
+    )
+    lr_callback2 = keras.callbacks.LearningRateScheduler(step_decay_schedule)
+    history2 = model2.fit(X_train, y_train, epochs=20, validation_split=0.2, 
+                         callbacks=[lr_callback2], verbose=0)
+    
+    # 3. Exponential Decay
+    print("Training with Exponential Decay LR...")
+    def exp_decay_schedule(epoch, lr):
+        return 0.001 * np.exp(-0.1 * epoch)
+    
+    model3 = create_model()
+    model3.compile(
+        optimizer=keras.optimizers.Adam(learning_rate=0.001),
+        loss='sparse_categorical_crossentropy',
+        metrics=['accuracy']
+    )
+    lr_callback3 = keras.callbacks.LearningRateScheduler(exp_decay_schedule)
+    history3 = model3.fit(X_train, y_train, epochs=20, validation_split=0.2, 
+                         callbacks=[lr_callback3], verbose=0)
+    
+    # 4. Cosine Annealing
+    print("Training with Cosine Annealing LR...")
+    def cosine_annealing(epoch, lr):
+        max_lr = 0.001
+        min_lr = 0.0001
+        period = 20
+        return min_lr + (max_lr - min_lr) * 0.5 * (1 + np.cos(np.pi * epoch / period))
+    
+    model4 = create_model()
+    model4.compile(
+        optimizer=keras.optimizers.Adam(learning_rate=0.001),
+        loss='sparse_categorical_crossentropy',
+        metrics=['accuracy']
+    )
+    lr_callback4 = keras.callbacks.LearningRateScheduler(cosine_annealing)
+    history4 = model4.fit(X_train, y_train, epochs=20, validation_split=0.2, 
+                         callbacks=[lr_callback4], verbose=0)
+    
+    # 5. Reduce on Plateau
+    print("Training with ReduceLROnPlateau...")
+    model5 = create_model()
+    model5.compile(
+        optimizer=keras.optimizers.Adam(learning_rate=0.001),
+        loss='sparse_categorical_crossentropy',
+        metrics=['accuracy']
+    )
+    reduce_lr = keras.callbacks.ReduceLROnPlateau(
+        monitor='val_loss', factor=0.5, patience=2, min_lr=0.00001, verbose=1
+    )
+    history5 = model5.fit(X_train, y_train, epochs=20, validation_split=0.2, 
+                         callbacks=[reduce_lr], verbose=0)
+    
+    # Plot comparison
+    fig, axes = plt.subplots(2, 3, figsize=(18, 10))
+    
+    histories = [history1, history2, history3, history4, history5]
+    titles = ['Constant LR', 'Step Decay', 'Exponential Decay', 
+             'Cosine Annealing', 'Reduce on Plateau']
+    
+    for idx, (history, title) in enumerate(zip(histories, titles)):
+        # Training loss
+        ax = axes[0, idx % 3] if idx < 3 else axes[1, idx - 3]
+        ax.plot(history.history['loss'], label='Train Loss')
+        ax.plot(history.history['val_loss'], label='Val Loss')
+        ax.set_xlabel('Epoch')
+        ax.set_ylabel('Loss')
+        ax.set_title(title)
+        ax.legend()
+        ax.grid(True)
+    
+    # Remove empty subplot
+    fig.delaxes(axes[1, 2])
+    
+    # Plot learning rate schedules
+    ax = axes[1, 2]
+    epochs = np.arange(20)
+    
+    # Constant
+    ax.plot(epochs, [0.001] * 20, label='Constant', linewidth=2)
+    
+    # Step decay
+    step_lrs = [0.001 if e < 5 else 0.0005 if e < 10 else 0.00025 if e < 15 else 0.000125 
+                for e in epochs]
+    ax.plot(epochs, step_lrs, label='Step Decay', linewidth=2)
+    
+    # Exponential
+    exp_lrs = [0.001 * np.exp(-0.1 * e) for e in epochs]
+    ax.plot(epochs, exp_lrs, label='Exponential', linewidth=2)
+    
+    # Cosine
+    cos_lrs = [cosine_annealing(e, 0.001) for e in epochs]
+    ax.plot(epochs, cos_lrs, label='Cosine', linewidth=2)
+    
+    ax.set_xlabel('Epoch')
+    ax.set_ylabel('Learning Rate')
+    ax.set_title('Learning Rate Schedules')
+    ax.legend()
+    ax.grid(True)
+    ax.set_yscale('log')
+    
+    plt.tight_layout()
+    plt.show()
+    
+    # Print final accuracies
+    print("\n" + "="*60)
+    print("FINAL VALIDATION ACCURACIES:")
+    print("="*60)
+    for title, history in zip(titles, histories):
+        final_acc = history.history['val_accuracy'][-1]
+        print(f"{title:25s}: {final_acc:.4f}")
+
+demonstrate_learning_rate_schedules()
+```
+
+---
+
+## 7. REAL-WORLD ML PROBLEMS
+
+### Q31: Implement a complete ML pipeline (data preprocessing to deployment).
+```python
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler, LabelEncoder
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import classification_report
+import joblib
+
+class MLPipeline:
+    def __init__(self):
+        self.scaler = StandardScaler()
+        self.label_encoders = {}
+        self.model = None
+        self.feature_names = None
+    
+    def preprocess_data(self, df, target_column, is_training=True):
+        """Complete data preprocessing"""
+        print("Step 1: Data Preprocessing")
+        print("-" * 60)
+        
+        # Separate features and target
+        if target_column in df.columns:
+            X = df.drop(columns=[target_column])
+            y = df[target_column]
+        else:
+            X = df
+            y = None
+        
+        # Store feature names
+        if is_training:
+            self.feature_names = X.columns.tolist()
+        
+        # Handle missing values
+        print(f"Missing values before: {X.isnull().sum().sum()}")
+        
+        # Numeric columns: fill with median
+        numeric_cols = X.select_dtypes(include=[np.number]).columns
+        for col in numeric_cols:
+            if X[col].isnull().any():
+                X[col].fillna(X[col].median(), inplace=True)
+        
+        # Categorical columns: fill with mode
+        categorical_cols = X.select_dtypes(include=['object']).columns
+        for col in categorical_cols:
+            if X[col].isnull().any():
+                X[col].fillna(X[col].mode()[0], inplace=True)
+        
+        print(f"Missing values after: {X.isnull().sum().sum()}")
+        
+        # Encode categorical variables
+        for col in categorical_cols:
+            if is_training:
+                self.label_encoders[col] = LabelEncoder()
+                X[col] = self.label_encoders[col].fit_transform(X[col])
+            else:
+                # Handle unseen categories
+                X[col] = X[col].apply(
+                    lambda x: self.label_encoders[col].transform([x])[0] 
+                    if x in self.label_encoders[col].classes_ else -1
+                )
+        
+        # Scale features
+        if is_training:
+            X_scaled = self.scaler.fit_transform(X)
+        else:
+            X_scaled = self.scaler.transform(X)
+        
+        print(f"Features shape: {X_scaled.shape}")
+        
+        return X_scaled, y
+    
+    def train(self, X_train, y_train):
+        """Train the model"""
+        print("\nStep 2: Model Training")
+        print("-" * 60)
+        
+        self.model = RandomForestClassifier(
+            n_estimators=100,
+            max_depth=10,
+            random_state=42,
+            n_jobs=-1
+        )
+        
+        self.model.fit(X_train, y_train)
+        print("Model training completed!")
+        
+        # Feature importance
+        if hasattr(self.model, 'feature_importances_'):
+            importances = self.model.feature_importances_
+            indices = np.argsort(importances)[::-1]
+            
+            print("\nTop 5 Important Features:")
+            for i in range(min(5, len(indices))):
+                print(f"  {self.feature_names[indices[i]]}: {importances[indices[i]]:.4f}")
+    
+    def evaluate(self, X_test, y_test):
+        """Evaluate the model"""
+        print("\nStep 3: Model Evaluation")
+        print("-" * 60)
+        
+        y_pred = self.model.predict(X_test)
+        
+        print("\nClassification Report:")
+        print(classification_report(y_test, y_pred))
+        
+        return y_pred
+    
+    def predict(self, X):
+        """Make predictions"""
+        if self.model is None:
+            raise ValueError("Model not trained yet!")
+        
+        return self.model.predict(X)
+    
+    def save_pipeline(self, filepath='ml_pipeline.pkl'):
+        """Save the entire pipeline"""
+        print(f"\nStep 4: Saving Pipeline to {filepath}")
+        print("-" * 60)
+        
+        pipeline_data = {
+            'scaler': self.scaler,
+            'label_encoders': self.label_encoders,
+            'model': self.model,
+            'feature_names': self.feature_names
+        }
+        
+        joblib.dump(pipeline_data, filepath)
+        print("Pipeline saved successfully!")
+    
+    @classmethod
+    def load_pipeline(cls, filepath='ml_pipeline.pkl'):
+        """Load a saved pipeline"""
+        print(f"Loading Pipeline from {filepath}")
+        print("-" * 60)
+        
+        pipeline_data = joblib.load(filepath)
+        
+        pipeline = cls()
+        pipeline.scaler = pipeline_data['scaler']
+        pipeline.label_encoders = pipeline_data['label_encoders']
+        pipeline.model = pipeline_data['model']
+        pipeline.feature_names = pipeline_data['feature_names']
+        
+        print("Pipeline loaded successfully!")
+        return pipeline
+
+# Example usage
+def demonstrate_pipeline():
+    # Create sample data
+    from sklearn.datasets import load_breast_cancer
+    
+    data = load_breast_cancer()
+    df = pd.DataFrame(data.data, columns=data.feature_names)
+    df['target'] = data.target
+    
+    # Split data
+    train_df, test_df = train_test_split(df, test_size=0.2, random_state=42)
+    
+    # Initialize pipeline
+    pipeline = MLPipeline()
+    
+    # Preprocess and train
+    X_train, y_train = pipeline.preprocess_data(train_df, 'target', is_training=True)
+    pipeline.train(X_train, y_train)
+    
+    # Evaluate
+    X_test, y_test = pipeline.preprocess_data(test_df, 'target', is_training=False)
+    predictions = pipeline.evaluate(X_test, y_test)
+    
+    # Save pipeline
+    pipeline.save_pipeline('breast_cancer_pipeline.pkl')
+    
+    # Load and test
+    print("\n" + "="*60)
+    print("TESTING LOADED PIPELINE")
+    print("="*60)
+    loaded_pipeline = MLPipeline.load_pipeline('breast_cancer_pipeline.pkl')
+    
+    # Make predictions with loaded pipeline
+    new_predictions = loaded_pipeline.predict(X_test)
+    print(f"\nPredictions match: {np.array_equal(predictions, new_predictions)}")
+
+demonstrate_pipeline()
+```
+
+### Q32: Handle Imbalanced Datasets - Multiple techniques.
+```python
+from sklearn.datasets import make_classification
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import classification_report, confusion_matrix
+from imblearn.over_sampling import SMOTE, RandomOverSampler
+from imblearn.under_sampling import RandomUnderSampler
+from collections import Counter
+import numpy as np
+
+def handle_imbalanced_data():
+    # Create imbalanced dataset
+    X, y = make_classification(
+        n_samples=1000,
+        n_features=20,
+        n_informative=15,
+        n_redundant=5,
+        n_classes=2,
+        weights=[0.9, 0.1],  # 90% class 0, 10% class 1
+        random_state=42
+    )
+    
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=42)
+    
+    print("Original class distribution:")
+    print(Counter(y_train))
+    
+    techniques = {}
+    
+    # 1. No resampling (baseline)
+    print("\n" + "="*60)
+    print("1. BASELINE (No Resampling)")
+    print("="*60)
+    model = LogisticRegression(random_state=42)
+    model.fit(X_train, y_train)
+    y_pred = model.predict(X_test)
+    print(classification_report(y_test, y_pred))
+    techniques['Baseline'] = model
+    
+    # 2. Random Oversampling
+    print("\n" + "="*60)
+    print("2. RANDOM OVERSAMPLING")
+    print("="*60)
+    ros = RandomOverSampler(random_state=42)
+    X_ros, y_ros = ros.fit_resample(X_train, y_train)
+    print(f"Resampled class distribution: {Counter(y_ros)}")
+    
+    model = LogisticRegression(random_state=42)
+    model.fit(X_ros, y_ros)
+    y_pred = model.predict(X_test)
+    print(classification_report(y_test, y_pred))
+    techniques['Random Oversampling'] = model
+    
+    # 3. Random Undersampling
+    print("\n" + "="*60)
+    print("3. RANDOM UNDERSAMPLING")
+    print("="*60)
+    rus = RandomUnderSampler(random_state=42)
+    X_rus, y_rus = rus.fit_resample(X_train, y_train)
+    print(f"Resampled class distribution: {Counter(y_rus)}")
+    
+    model = LogisticRegression(random_state=42)
+    model.fit(X_rus, y_rus)
+    y_pred = model.predict(X_test)
+    print(classification_report(y_test, y_pred))
+    techniques['Random Undersampling'] = model
+    
+    # 4. SMOTE
+    print("\n" + "="*60)
+    print("4. SMOTE (Synthetic Minority Oversampling)")
+    print("="*60)
+    smote = SMOTE(random_state=42)
+    X_smote, y_smote = smote.fit_resample(X_train, y_train)
+    print(f"Resampled class distribution: {Counter(y_smote)}")
+    
+    model = LogisticRegression(random_state=42)
+    model.fit(X_smote, y_smote)
+    y_pred = model.predict(X_test)
+    print(classification_report(y_test, y_pred))
+    techniques['SMOTE'] = model
+    
+    # 5. Class Weights
+    print("\n" + "="*60)
+    print("5. CLASS WEIGHTS")
+    print("="*60)
+    model = LogisticRegression(class_weight='balanced', random_state=42)
+    model.fit(X_train, y_train)
+    y_pred = model.predict(X_test)
+    print(classification_report(y_test, y_pred))
+    techniques['Class Weights'] = model
+    
+    # Compare F1 scores
+    print("\n" + "="*60)
+    print("COMPARISON OF F1-SCORES (Minority Class)")
+    print("="*60)
+    
+    from sklearn.metrics import f1_score
+    for name, model in techniques.items():
+        y_pred = model.predict(X_test)
+        f1 = f1_score(y_test, y_pred)
+        print(f"{name:25s}: {f1:.4f}")
+
+handle_imbalanced_data()
+```
+
+### Q33: Feature Engineering and Selection techniques.
+```python
+import pandas as pd
+import numpy as np
+from sklearn.datasets import load_boston
+from sklearn.feature_selection import (SelectKBest, f_classif, RFE,
+                                      mutual_info_classif)
+from sklearn.ensemble import RandomForestClassifier
+import matplotlib.pyplot as plt
+
+def demonstrate_feature_engineering():
+    # Load data
+    from sklearn.datasets import fetch_california_housing
+    data = fetch_california_housing()
+    df = pd.DataFrame(data.data, columns=data.feature_names)
+    df['target'] = data.target
+    
+    print("Original Features:")
+    print(df.columns.tolist())
+    print(f"Shape: {df.shape}")
+    
+    # 1. Polynomial Features
+    print("\n" + "="*60)
+    print("1. POLYNOMIAL FEATURES")
+    print("="*60)
+    
+    # Create interaction features
+    df['AveRooms_AveBedrms'] = df['AveRooms'] * df['AveBedrms']
+    df['HouseAge_squared'] = df['HouseAge'] ** 2
+    df['Population_per_household'] = df['Population'] / df['AveOccup']
+    
+    print("New features created:")
+    print("  - AveRooms_AveBedrms (interaction)")
+    print("  - HouseAge_squared (polynomial)")
+    print("  - Population_per_household (ratio)")
+    
+    # 2. Binning/Discretization
+    print("\n" + "="*60)
+    print("2. BINNING")
+    print("="*60)
+    
+    df['HouseAge_bins'] = pd.cut(df['HouseAge'], bins=3, labels=['New', 'Medium', 'Old'])
+    print(f"HouseAge bins: {df['HouseAge_bins'].value_counts()}")
+    
+    # 3. Log transformation
+    print("\n" + "="*60)
+    print("3. LOG TRANSFORMATION")
+    print("="*60)
+    
+    df['log_Population'] = np.log1p(df['Population'])
+    
+    # Compare distributions
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+    axes[0].hist(df['Population'], bins=50)
+    axes[0].set_title('Original Population')
+    axes[0].set_xlabel('Population')
+    
+    axes[1].hist(df['log_Population'], bins=50)
+    axes[1].set_title('Log-transformed Population')
+    axes[1].set_xlabel('Log(Population)')
+    
+    plt.tight_layout()
+    plt.show()
+    
+    print(f"Original skewness: {df['Population'].skew():.2f}")
+    print(f"Log-transformed skewness: {df['log_Population'].skew():.2f}")
+
+def demonstrate_feature_selection():
+    # Load data
+    from sklearn.datasets import load_breast_cancer
+    data = load_breast_cancer()
+    X = pd.DataFrame(data.data, columns=data.feature_names)
+    y = data.target
+    
+    print("\n" + "="*60)
+    print("FEATURE SELECTION TECHNIQUES")
+    print("="*60)
+    
+    # 1. Univariate Feature Selection
+    print("\n1. UNIVARIATE FEATURE SELECTION (SelectKBest)")
+    print("-" * 60)
+    
+    selector = SelectKBest(f_classif, k=10)
+    X_new = selector.fit_transform(X, y)
+    
+    selected_features = X.columns[selector.get_support()].tolist()
+    print(f"Selected {len(selected_features)} features:")
+    for feat in selected_features:
+        print(f"  - {feat}")
+    
+    # 2. Recursive Feature Elimination
+    print("\n2. RECURSIVE FEATURE ELIMINATION (RFE)")
+    print("-" * 60)
+    
+    estimator = RandomForestClassifier(n_estimators=50, random_state=42)
+    rfe = RFE(estimator, n_features_to_select=10)
+    X_rfe = rfe.fit_transform(X, y)
+    
+    selected_features_rfe = X.columns[rfe.support_].tolist()
+    selected_features_rfe = X.columns[rfe.support_].tolist()
+    print(f"Selected {len(selected_features_rfe)} features:")
+    for feat in selected_features_rfe:
+        print(f"  - {feat}")
+    
+    # 3. Feature Importance from Tree-based models
+    print("\n3. FEATURE IMPORTANCE (Random Forest)")
+    print("-" * 60)
+    
+    rf = RandomForestClassifier(n_estimators=100, random_state=42)
+    rf.fit(X, y)
+    
+    feature_importance = pd.DataFrame({
+        'feature': X.columns,
+        'importance': rf.feature_importances_
+    }).sort_values('importance', ascending=False)
+    
+    print("Top 10 Important Features:")
+    print(feature_importance.head(10))
+    
+    # Plot feature importance
+    plt.figure(figsize=(10, 8))
+    plt.barh(range(10), feature_importance['importance'].head(10))
+    plt.yticks(range(10), feature_importance['feature'].head(10))
+    plt.xlabel('Importance')
+    plt.title('Top 10 Feature Importances')
+    plt.gca().invert_yaxis()
+    plt.tight_layout()
+    plt.show()
+    
+    # 4. Correlation-based selection
+    print("\n4. CORRELATION-BASED SELECTION")
+    print("-" * 60)
+    
+    # Remove highly correlated features
+    correlation_matrix = X.corr().abs()
+    upper_triangle = correlation_matrix.where(
+        np.triu(np.ones(correlation_matrix.shape), k=1).astype(bool)
+    )
+    
+    to_drop = [column for column in upper_triangle.columns 
+              if any(upper_triangle[column] > 0.95)]
+    
+    print(f"Features to drop (correlation > 0.95):")
+    for feat in to_drop:
+        print(f"  - {feat}")
+    
+    X_uncorrelated = X.drop(columns=to_drop)
+    print(f"\nOriginal features: {X.shape[1]}")
+    print(f"After removing correlated features: {X_uncorrelated.shape[1]}")
+
+demonstrate_feature_engineering()
+demonstrate_feature_selection()
+```
+
+---
+
+## BONUS: COMMON INTERVIEW CODING CHALLENGES
+
+### Q34: Implement K-Nearest Neighbors from scratch.
+```python
+import numpy as np
+from collections import Counter
+
+class KNNScratch:
+    def __init__(self, k=3):
+        self.k = k
+        self.X_train = None
+        self.y_train = None
+    
+    def fit(self, X, y):
+        """Store training data"""
+        self.X_train = X
+        self.y_train = y
+    
+    def euclidean_distance(self, x1, x2):
+        """Calculate Euclidean distance"""
+        return np.sqrt(np.sum((x1 - x2)**2))
+    
+    def predict(self, X):
+        """Predict labels for test data"""
+        predictions = [self._predict_single(x) for x in X]
+        return np.array(predictions)
+    
+    def _predict_single(self, x):
+        """Predict label for a single point"""
+        # Calculate distances to all training points
+        distances = [self.euclidean_distance(x, x_train) 
+                    for x_train in self.X_train]
+        
+        # Get k nearest neighbors
+        k_indices = np.argsort(distances)[:self.k]
+        k_nearest_labels = [self.y_train[i] for i in k_indices]
+        
+        # Return most common label
+        most_common = Counter(k_nearest_labels).most_common(1)
+        return most_common[0][0]
+
+# Test KNN
+from sklearn.datasets import load_iris
+from sklearn.model_selection import train_test_split
+
+iris = load_iris()
+X, y = iris.data, iris.target
+
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+# Our implementation
+knn = KNNScratch(k=3)
+knn.fit(X_train, y_train)
+predictions = knn.predict(X_test)
+
+accuracy = np.mean(predictions == y_test)
+print(f"KNN from scratch - Accuracy: {accuracy:.4f}")
+
+# Compare with sklearn
+from sklearn.neighbors import KNeighborsClassifier
+knn_sklearn = KNeighborsClassifier(n_neighbors=3)
+knn_sklearn.fit(X_train, y_train)
+sklearn_accuracy = knn_sklearn.score(X_test, y_test)
+print(f"Sklearn KNN - Accuracy: {sklearn_accuracy:.4f}")
+```
+
+### Q35: Implement PCA (Principal Component Analysis) from scratch.
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+
+class PCAScratch:
+    def __init__(self, n_components):
+        self.n_components = n_components
+        self.components = None
+        self.mean = None
+    
+    def fit(self, X):
+        """Fit PCA on the data"""
+        # Center the data
+        self.mean = np.mean(X, axis=0)
+        X_centered = X - self.mean
+        
+        # Calculate covariance matrix
+        cov_matrix = np.cov(X_centered.T)
+        
+        # Calculate eigenvectors and eigenvalues
+        eigenvalues, eigenvectors = np.linalg.eig(cov_matrix)
+        
+        # Sort eigenvectors by eigenvalues (descending)
+        idx = np.argsort(eigenvalues)[::-1]
+        eigenvalues = eigenvalues[idx]
+        eigenvectors = eigenvectors[:, idx]
+        
+        # Store first n_components eigenvectors
+        self.components = eigenvectors[:, :self.n_components]
+        
+        # Calculate explained variance
+        self.explained_variance_ratio = eigenvalues[:self.n_components] / np.sum(eigenvalues)
+        
+        return self
+    
+    def transform(self, X):
+        """Transform data to principal components"""
+        X_centered = X - self.mean
+        return np.dot(X_centered, self.components)
+    
+    def fit_transform(self, X):
+        """Fit and transform in one step"""
+        self.fit(X)
+        return self.transform(X)
+
+# Test PCA
+from sklearn.datasets import load_iris
+from sklearn.preprocessing import StandardScaler
+
+# Load and standardize data
+iris = load_iris()
+X = iris.data
+y = iris.target
+
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
+
+# Our PCA
+pca = PCAScratch(n_components=2)
+X_pca = pca.fit_transform(X_scaled)
+
+print(f"Explained variance ratio: {pca.explained_variance_ratio}")
+print(f"Original shape: {X.shape}")
+print(f"Transformed shape: {X_pca.shape}")
+
+# Compare with sklearn
+from sklearn.decomposition import PCA
+pca_sklearn = PCA(n_components=2)
+X_pca_sklearn = pca_sklearn.fit_transform(X_scaled)
+
+print(f"\nSklearn explained variance: {pca_sklearn.explained_variance_ratio_}")
+
+# Visualize
+fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+
+# Our PCA
+axes[0].scatter(X_pca[:, 0], X_pca[:, 1], c=y, cmap='viridis')
+axes[0].set_xlabel('First Principal Component')
+axes[0].set_ylabel('Second Principal Component')
+axes[0].set_title('PCA from Scratch')
+
+# Sklearn PCA
+axes[1].scatter(X_pca_sklearn[:, 0], X_pca_sklearn[:, 1], c=y, cmap='viridis')
+axes[1].set_xlabel('First Principal Component')
+axes[1].set_ylabel('Second Principal Component')
+axes[1].set_title('Sklearn PCA')
+
+plt.tight_layout()
+plt.show()
+```
+
+---
+
+## FINAL TIPS & COMMON INTERVIEW QUESTIONS
+
+### Key Concepts to Remember:
+
+1. **Bias-Variance Tradeoff**: Balance between underfitting and overfitting
+2. **Cross-Validation**: Essential for model evaluation
+3. **Regularization**: L1 (Lasso) for feature selection, L2 (Ridge) for stability
+4. **Gradient Descent**: Foundation of optimization in ML
+5. **Activation Functions**: ReLU, Sigmoid, Tanh, Softmax - know when to use each
+6. **Batch Normalization**: Stabilizes and speeds up training
+7. **Dropout**: Regularization technique to prevent overfitting
+8. **Learning Rate**: Too high = divergence, too low = slow convergence
+9. **Evaluation Metrics**: Accuracy, Precision, Recall, F1, AUC-ROC
+10. **Feature Engineering**: Often more important than the model itself
+
+### Common Theory Questions:
+
+**Q: Explain the difference between classification and regression.**
+- Classification: Predict discrete labels (cat vs dog)
+- Regression: Predict continuous values (house prices)
+
+**Q: What is overfitting and how do you prevent it?**
+- Overfitting: Model learns training data too well, poor generalization
+- Prevention: Cross-validation, regularization, dropout, more data, simpler model
+
+**Q: Explain precision vs recall.**
+- Precision: Of all positive predictions, how many were correct?
+- Recall: Of all actual positives, how many did we find?
+- Use precision when false positives are costly
+- Use recall when false negatives are costly
+
+**Q: What is the curse of dimensionality?**
+- As dimensions increase, data becomes sparse
+- More features ≠ better model
+- Solutions: Feature selection, PCA, domain knowledge
+
+**Q: Difference between bagging and boosting?**
+- Bagging: Train models in parallel, reduce variance (Random Forest)
+- Boosting: Train models sequentially, reduce bias (XGBoost, AdaBoost)
+
+**Q: Explain vanishing and exploding gradients.**
+- Vanishing: Gradients become very small, learning stops (deep networks)
+- Exploding: Gradients become very large, unstable training
+- Solutions: Batch normalization, gradient clipping, better initialization, ReLU
+
+**Q: When to use CNN vs RNN?**
+- CNN: Spatial data (images, spatial patterns)
+- RNN: Sequential data (time series, text, audio)
+
+**Q: Explain transfer learning.**
+- Use pre-trained model's learned features for new task
+- Faster training, needs less data
+- Fine-tune last layers for specific task
+
+### Coding Best Practices:
+
+1. Always split data before preprocessing
+2. Use pipelines for reproducibility
+3. Set random seeds for reproducibility
+4. Validate on unseen data
+5. Monitor both training and validation metrics
+6. Use appropriate metrics for imbalanced data
+7. Document hyperparameters and experiments
+8. Version control your models
+9. Test edge cases
+10. Write modular, reusable code
+
+### Interview Preparation Strategy:
+
+1. **Understand fundamentals deeply**: Don't just memorize
+2. **Practice coding**: Implement algorithms from scratch
+3. **Know sklearn API**: Most common library in interviews
+4. **Understand when to use what**: Model selection is key
+5. **Explain your thought process**: Communication matters
+6. **Ask clarifying questions**: Understand the problem first
+7. **Consider trade-offs**: Every decision has pros/cons
+8. **Practice on real datasets**: Kaggle, UCI ML Repository
+9. **Review your past projects**: Be ready to discuss in detail
+10. **Stay updated**: Read recent papers, follow ML blogs
+
+### Recommended Practice Problems:
+
+1. **Beginner**:
+   - Iris classification
+   - Boston housing prediction
+   - Titanic survival prediction
+
+2. **Intermediate**:
+   - MNIST digit recognition
+   - Customer churn prediction
+   - Sentiment analysis
+
+3. **Advanced**:
+   - Image classification with CNNs
+   - Time series forecasting
+   - NLP with transformers
+   - Recommender systems
+
+### Resources for Further Learning:
+
+- **Books**: 
+  - "Hands-On Machine Learning" by Aurélien Géron
+  - "Deep Learning" by Goodfellow, Bengio, Courville
+  - "Pattern Recognition and Machine Learning" by Bishop
+
+- **Courses**:
+  - Andrew Ng's ML Course (Coursera)
+  - Fast.ai
+  - Stanford CS229, CS230, CS231n
+
+- **Practice**:
+  - LeetCode (ML section)
+  - Kaggle competitions
+  - GitHub projects
+
+### Final Checklist Before Interview:
+
+☐ Can explain bias-variance tradeoff with examples
+☐ Know all evaluation metrics and when to use them
+☐ Can implement linear/logistic regression from scratch
+☐ Understand gradient descent and backpropagation
+☐ Know common activation functions and their use cases
+☐ Can explain overfitting and regularization techniques
+☐ Understand cross-validation and train-test split
+☐ Familiar with sklearn API and common functions
+☐ Can discuss recent ML projects in detail
+☐ Know when to use different algorithms
+☐ Understand feature engineering importance
+☐ Can explain neural network architectures (CNN, RNN, LSTM)
+☐ Know optimization algorithms (SGD, Adam, RMSprop)
+☐ Understand batch normalization and dropout
+☐ Can discuss real-world ML challenges
+
+---
+
+**Good luck with your ML interviews! Practice consistently and understand concepts deeply rather than just memorizing.**# Machine Learning Interview Questions
+## Basic to Advanced Level with Python Programs
+
+---
+
+## TABLE OF CONTENTS
+1. Statistics & Mathematics Fundamentals
+2. Basic Machine Learning Concepts
+3. Classical ML Algorithms
+4. Neural Networks & Deep Learning Basics
+5. Advanced Deep Learning Architectures
+6. Model Evaluation & Optimization
+7. Real-World ML Problems
+
+---
+
+## 1. STATISTICS & MATHEMATICS FUNDAMENTALS
+
+### Q1: What is Mean, Median, and Mode? Implement them.
+**Theory**: 
+- Mean: Average of all values
+- Median: Middle value when sorted
+- Mode: Most frequent value
+
+```python
+import numpy as np
+from scipy import stats
+
+def calculate_statistics(data):
+    mean = np.mean(data)
+    median = np.median(data)
+    mode = stats.mode(data, keepdims=True)
+    
+    print(f"Mean: {mean}")
+    print(f"Median: {median}")
+    print(f"Mode: {mode.mode[0]}")
+    
+    return mean, median, mode.mode[0]
+
+# Example
+data = [1, 2, 2, 3, 4, 5, 5, 5, 6, 7]
+calculate_statistics(data)
+
+# Manual implementation
+def manual_mean(data):
+    return sum(data) / len(data)
+
+def manual_median(data):
+    sorted_data = sorted(data)
+    n = len(sorted_data)
+    if n % 2 == 0:
+        return (sorted_data[n//2 - 1] + sorted_data[n//2]) / 2
+    return sorted_data[n//2]
+```
+
+### Q2: What is Variance and Standard Deviation? Implement them.
+**Theory**:
+- Variance: Average of squared differences from mean
+- Standard Deviation: Square root of variance (measures spread)
+
+```python
+import numpy as np
+
+def calculate_variance_std(data):
+    # Using numpy
+    variance_np = np.var(data)
+    std_np = np.std(data)
+    
+    # Manual calculation
+    mean = sum(data) / len(data)
+    squared_diff = [(x - mean) ** 2 for x in data]
+    variance_manual = sum(squared_diff) / len(data)
+    std_manual = variance_manual ** 0.5
+    
+    print(f"Variance: {variance_manual}")
+    print(f"Standard Deviation: {std_manual}")
+    
+    return variance_manual, std_manual
+
+# Example
+data = [2, 4, 4, 4, 5, 5, 7, 9]
+calculate_variance_std(data)
+
+# Population vs Sample variance
+def population_variance(data):
+    mean = sum(data) / len(data)
+    return sum((x - mean) ** 2 for x in data) / len(data)
+
+def sample_variance(data):
+    mean = sum(data) / len(data)
+    return sum((x - mean) ** 2 for x in data) / (len(data) - 1)
+```
+
+### Q3: What is Covariance and Correlation? When to use each?
+**Theory**:
+- Covariance: Measures how two variables change together
+- Correlation: Normalized covariance (-1 to 1)
+
+```python
+import numpy as np
+import pandas as pd
+
+def calculate_covariance_correlation(x, y):
+    # Covariance
+    cov = np.cov(x, y)[0][1]
+    
+    # Correlation (Pearson)
+    corr = np.corrcoef(x, y)[0][1]
+    
+    print(f"Covariance: {cov}")
+    print(f"Correlation: {corr}")
+    
+    # Manual correlation
+    mean_x = np.mean(x)
+    mean_y = np.mean(y)
+    
+    numerator = sum((x[i] - mean_x) * (y[i] - mean_y) for i in range(len(x)))
+    denominator = (sum((x[i] - mean_x)**2 for i in range(len(x))) * 
+                   sum((y[i] - mean_y)**2 for i in range(len(y)))) ** 0.5
+    
+    manual_corr = numerator / denominator
+    print(f"Manual Correlation: {manual_corr}")
+    
+    return cov, corr
+
+# Example
+x = [1, 2, 3, 4, 5]
+y = [2, 4, 5, 4, 5]
+calculate_covariance_correlation(x, y)
+```
+
+### Q4: Explain Normal Distribution and implement visualization.
+**Theory**: Bell-shaped curve, 68-95-99.7 rule
+
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.stats import norm
+
+def plot_normal_distribution(mean=0, std=1):
+    x = np.linspace(mean - 4*std, mean + 4*std, 1000)
+    y = norm.pdf(x, mean, std)
+    
+    plt.figure(figsize=(10, 6))
+    plt.plot(x, y, 'b-', linewidth=2, label=f'μ={mean}, σ={std}')
+    
+    # Mark standard deviations
+    for i in range(1, 4):
+        plt.axvline(mean + i*std, color='r', linestyle='--', alpha=0.5)
+        plt.axvline(mean - i*std, color='r', linestyle='--', alpha=0.5)
+    
+    plt.xlabel('Value')
+    plt.ylabel('Probability Density')
+    plt.title('Normal Distribution')
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.show()
+
+# Generate random normal data
+data = np.random.normal(loc=50, scale=10, size=1000)
+print(f"Mean: {np.mean(data):.2f}")
+print(f"Std: {np.std(data):.2f}")
+```
+
+### Q5: What is Central Limit Theorem? Demonstrate it.
+**Theory**: Distribution of sample means approaches normal distribution
+
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+
+def demonstrate_clt(population_size=10000, sample_size=30, num_samples=1000):
+    # Create a non-normal population (uniform)
+    population = np.random.uniform(0, 100, population_size)
+    
+    # Take multiple samples and calculate means
+    sample_means = []
+    for _ in range(num_samples):
+        sample = np.random.choice(population, sample_size)
+        sample_means.append(np.mean(sample))
+    
+    # Plot
+    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+    
+    # Population distribution
+    axes[0].hist(population, bins=30, edgecolor='black')
+    axes[0].set_title('Population Distribution (Uniform)')
+    axes[0].set_xlabel('Value')
+    axes[0].set_ylabel('Frequency')
+    
+    # Sample means distribution
+    axes[1].hist(sample_means, bins=30, edgecolor='black')
+    axes[1].set_title('Distribution of Sample Means (Normal)')
+    axes[1].set_xlabel('Sample Mean')
+    axes[1].set_ylabel('Frequency')
+    
+    plt.tight_layout()
+    plt.show()
+    
+    print(f"Mean of sample means: {np.mean(sample_means):.2f}")
+    print(f"Std of sample means: {np.std(sample_means):.2f}")
+
+demonstrate_clt()
+```
+
+---
+
+## 2. BASIC MACHINE LEARNING CONCEPTS
+
+### Q6: What is the difference between supervised, unsupervised, and reinforcement learning?
+**Theory**:
+- **Supervised**: Labeled data (classification, regression)
+- **Unsupervised**: Unlabeled data (clustering, dimensionality reduction)
+- **Reinforcement**: Agent learns through rewards/penalties
+
+### Q7: Explain Bias-Variance Tradeoff with visualization.
+**Theory**: 
+- High Bias: Underfitting (too simple)
+- High Variance: Overfitting (too complex)
+- Goal: Balance both
+
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.preprocessing import PolynomialFeatures
+from sklearn.linear_model import LinearRegression
+from sklearn.pipeline import Pipeline
+
+def demonstrate_bias_variance():
+    # Generate data
+    np.random.seed(42)
+    X = np.sort(np.random.rand(40, 1) * 10, axis=0)
+    y = np.sin(X).ravel() + np.random.randn(40) * 0.3
+    
+    X_test = np.linspace(0, 10, 100).reshape(-1, 1)
+    
+    plt.figure(figsize=(15, 4))
+    
+    degrees = [1, 4, 15]
+    titles = ['High Bias (Underfitting)', 'Balanced', 'High Variance (Overfitting)']
+    
+    for i, (degree, title) in enumerate(zip(degrees, titles)):
+        plt.subplot(1, 3, i + 1)
+        
+        # Fit polynomial
+        model = Pipeline([
+            ('poly', PolynomialFeatures(degree=degree)),
+            ('linear', LinearRegression())
+        ])
+        model.fit(X, y)
+        
+        # Predict
+        y_pred = model.predict(X_test)
+        
+        # Plot
+        plt.scatter(X, y, color='blue', s=30, alpha=0.6, label='Data')
+        plt.plot(X_test, y_pred, color='red', linewidth=2, label='Model')
+        plt.title(title)
+        plt.xlabel('X')
+        plt.ylabel('y')
+        plt.legend()
+        plt.ylim(-2, 2)
+    
+    plt.tight_layout()
+    plt.show()
+
+demonstrate_bias_variance()
+```
+
+### Q8: What is Cross-Validation? Implement K-Fold CV.
+**Theory**: Split data into K folds, train on K-1, validate on 1
+
+```python
+from sklearn.model_selection import KFold, cross_val_score
+from sklearn.linear_model import LogisticRegression
+from sklearn.datasets import load_iris
+import numpy as np
+
+def manual_k_fold_cv(X, y, k=5):
+    n_samples = len(X)
+    fold_size = n_samples // k
+    scores = []
+    
+    for i in range(k):
+        # Split data
+        start_idx = i * fold_size
+        end_idx = start_idx + fold_size
+        
+        # Validation set
+        X_val = X[start_idx:end_idx]
+        y_val = y[start_idx:end_idx]
+        
+        # Training set
+        X_train = np.concatenate([X[:start_idx], X[end_idx:]])
+        y_train = np.concatenate([y[:start_idx], y[end_idx:]])
+        
+        # Train and evaluate
+        model = LogisticRegression(max_iter=200)
+        model.fit(X_train, y_train)
+        score = model.score(X_val, y_val)
+        scores.append(score)
+        
+        print(f"Fold {i+1} Score: {score:.4f}")
+    
+    print(f"\nMean CV Score: {np.mean(scores):.4f}")
+    print(f"Std CV Score: {np.std(scores):.4f}")
+    
+    return scores
+
+# Example
+iris = load_iris()
+X, y = iris.data, iris.target
+manual_k_fold_cv(X, y, k=5)
+
+# Using sklearn
+model = LogisticRegression(max_iter=200)
+scores = cross_val_score(model, X, y, cv=5)
+print(f"\nSklearn Mean CV Score: {scores.mean():.4f}")
+```
+
+### Q9: Explain Train-Test Split and its importance.
+```python
+from sklearn.model_selection import train_test_split
+from sklearn.datasets import load_boston
+import numpy as np
+
+def demonstrate_train_test_split():
+    # Load data
+    from sklearn.datasets import fetch_california_housing
+    data = fetch_california_housing()
+    X, y = data.data, data.target
+    
+    # Split data (80-20)
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, random_state=42
+    )
+    
+    print(f"Total samples: {len(X)}")
+    print(f"Training samples: {len(X_train)} ({len(X_train)/len(X)*100:.1f}%)")
+    print(f"Testing samples: {len(X_test)} ({len(X_test)/len(X)*100:.1f}%)")
+    
+    # Stratified split for classification
+    from sklearn.datasets import load_iris
+    iris = load_iris()
+    X, y = iris.data, iris.target
+    
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, stratify=y, random_state=42
+    )
+    
+    print(f"\nClass distribution in training set:")
+    unique, counts = np.unique(y_train, return_counts=True)
+    for u, c in zip(unique, counts):
+        print(f"  Class {u}: {c} ({c/len(y_train)*100:.1f}%)")
+
+demonstrate_train_test_split()
+```
+
+### Q10: What is Feature Scaling? Implement Standardization and Normalization.
+```python
+import numpy as np
+from sklearn.preprocessing import StandardScaler, MinMaxScaler
+import pandas as pd
+
+def demonstrate_feature_scaling():
+    # Sample data
+    data = np.array([[1, 200], [2, 300], [3, 400], [4, 500], [5, 600]])
+    
+    print("Original Data:")
+    print(data)
+    
+    # Standardization (Z-score normalization)
+    # (x - mean) / std
+    scaler_standard = StandardScaler()
+    data_standardized = scaler_standard.fit_transform(data)
+    
+    print("\nStandardized Data (mean=0, std=1):")
+    print(data_standardized)
+    print(f"Mean: {data_standardized.mean(axis=0)}")
+    print(f"Std: {data_standardized.std(axis=0)}")
+    
+    # Normalization (Min-Max scaling)
+    # (x - min) / (max - min)
+    scaler_minmax = MinMaxScaler()
+    data_normalized = scaler_minmax.fit_transform(data)
+    
+    print("\nNormalized Data (range 0-1):")
+    print(data_normalized)
+    print(f"Min: {data_normalized.min(axis=0)}")
+    print(f"Max: {data_normalized.max(axis=0)}")
+    
+    # Manual implementation
+    def manual_standardize(data):
+        mean = data.mean(axis=0)
+        std = data.std(axis=0)
+        return (data - mean) / std
+    
+    def manual_normalize(data):
+        min_val = data.min(axis=0)
+        max_val = data.max(axis=0)
+        return (data - min_val) / (max_val - min_val)
+    
+    print("\nManual Standardization:")
+    print(manual_standardize(data))
+
+demonstrate_feature_scaling()
+```
+
+---
+
+## 3. CLASSICAL ML ALGORITHMS
+
+### Q11: Implement Linear Regression from scratch.
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+
+class LinearRegressionScratch:
+    def __init__(self, learning_rate=0.01, iterations=1000):
+        self.lr = learning_rate
+        self.iterations = iterations
+        self.weights = None
+        self.bias = None
+        self.losses = []
+    
+    def fit(self, X, y):
+        n_samples, n_features = X.shape
+        
+        # Initialize parameters
+        self.weights = np.zeros(n_features)
+        self.bias = 0
+        
+        # Gradient descent
+        for i in range(self.iterations):
+            # Predictions
+            y_pred = self.predict(X)
+            
+            # Calculate gradients
+            dw = (1/n_samples) * np.dot(X.T, (y_pred - y))
+            db = (1/n_samples) * np.sum(y_pred - y)
+            
+            # Update parameters
+            self.weights -= self.lr * dw
+            self.bias -= self.lr * db
+            
+            # Calculate loss (MSE)
+            loss = np.mean((y_pred - y) ** 2)
+            self.losses.append(loss)
+            
+            if i % 100 == 0:
+                print(f"Iteration {i}, Loss: {loss:.4f}")
+    
+    def predict(self, X):
+        return np.dot(X, self.weights) + self.bias
+    
+    def plot_losses(self):
+        plt.figure(figsize=(10, 6))
+        plt.plot(self.losses)
+        plt.xlabel('Iteration')
+        plt.ylabel('Loss (MSE)')
+        plt.title('Training Loss Over Time')
+        plt.grid(True)
+        plt.show()
+
+# Example usage
+np.random.seed(42)
+X = 2 * np.random.rand(100, 1)
+y = 4 + 3 * X + np.random.randn(100, 1)
+
+model = LinearRegressionScratch(learning_rate=0.1, iterations=1000)
+model.fit(X, y.ravel())
+
+print(f"\nLearned weights: {model.weights}")
+print(f"Learned bias: {model.bias}")
+
+# Plot
+plt.figure(figsize=(10, 6))
+plt.scatter(X, y, alpha=0.5)
+plt.plot(X, model.predict(X), color='red', linewidth=2)
+plt.xlabel('X')
+plt.ylabel('y')
+plt.title('Linear Regression')
+plt.show()
+
+model.plot_losses()
+```
+
+### Q12: Implement Logistic Regression from scratch.
+```python
+import numpy as np
+from sklearn.datasets import make_classification
+import matplotlib.pyplot as plt
+
+class LogisticRegressionScratch:
+    def __init__(self, learning_rate=0.01, iterations=1000):
+        self.lr = learning_rate
+        self.iterations = iterations
+        self.weights = None
+        self.bias = None
+    
+    def sigmoid(self, z):
+        return 1 / (1 + np.exp(-z))
+    
+    def fit(self, X, y):
+        n_samples, n_features = X.shape
+        
+        # Initialize parameters
+        self.weights = np.zeros(n_features)
+        self.bias = 0
+        
+        # Gradient descent
+        for i in range(self.iterations):
+            # Linear combination
+            linear_model = np.dot(X, self.weights) + self.bias
+            
+            # Apply sigmoid
+            y_pred = self.sigmoid(linear_model)
+            
+            # Calculate gradients
+            dw = (1/n_samples) * np.dot(X.T, (y_pred - y))
+            db = (1/n_samples) * np.sum(y_pred - y)
+            
+            # Update parameters
+            self.weights -= self.lr * dw
+            self.bias -= self.lr * db
+            
+            if i % 100 == 0:
+                loss = -np.mean(y * np.log(y_pred) + (1-y) * np.log(1-y_pred))
+                print(f"Iteration {i}, Loss: {loss:.4f}")
+    
+    def predict_proba(self, X):
+        linear_model = np.dot(X, self.weights) + self.bias
+        return self.sigmoid(linear_model)
+    
+    def predict(self, X, threshold=0.5):
+        return (self.predict_proba(X) >= threshold).astype(int)
+
+# Example
+X, y = make_classification(n_samples=200, n_features=2, n_redundant=0,
+                          n_informative=2, random_state=42, n_clusters_per_class=1)
+
+model = LogisticRegressionScratch(learning_rate=0.1, iterations=1000)
+model.fit(X, y)
+
+# Visualize decision boundary
+plt.figure(figsize=(10, 6))
+
+x_min, x_max = X[:, 0].min() - 1, X[:, 0].max() + 1
+y_min, y_max = X[:, 1].min() - 1, X[:, 1].max() + 1
+xx, yy = np.meshgrid(np.arange(x_min, x_max, 0.1),
+                     np.arange(y_min, y_max, 0.1))
+
+Z = model.predict(np.c_[xx.ravel(), yy.ravel()])
+Z = Z.reshape(xx.shape)
+
+plt.contourf(xx, yy, Z, alpha=0.4)
+plt.scatter(X[:, 0], X[:, 1], c=y, alpha=0.8)
+plt.xlabel('Feature 1')
+plt.ylabel('Feature 2')
+plt.title('Logistic Regression Decision Boundary')
+plt.show()
+```
+
+### Q13: Implement K-Means Clustering from scratch.
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.datasets import make_blobs
+
+class KMeansScratch:
+    def __init__(self, k=3, max_iters=100):
+        self.k = k
+        self.max_iters = max_iters
+        self.centroids = None
+        self.clusters = None
+    
+    def fit(self, X):
+        # Randomly initialize centroids
+        random_indices = np.random.choice(len(X), self.k, replace=False)
+        self.centroids = X[random_indices]
+        
+        for iteration in range(self.max_iters):
+            # Assign points to nearest centroid
+            self.clusters = self._assign_clusters(X)
+            
+            # Store old centroids
+            old_centroids = self.centroids.copy()
+            
+            # Update centroids
+            self.centroids = self._update_centroids(X)
+            
+            # Check convergence
+            if np.allclose(old_centroids, self.centroids):
+                print(f"Converged at iteration {iteration}")
+                break
+        
+        return self
+    
+    def _assign_clusters(self, X):
+        clusters = []
+        for point in X:
+            distances = [np.linalg.norm(point - centroid) 
+                        for centroid in self.centroids]
+            cluster = np.argmin(distances)
+            clusters.append(cluster)
+        return np.array(clusters)
+    
+    def _update_centroids(self, X):
+        centroids = np.zeros((self.k, X.shape[1]))
+        for i in range(self.k):
+            cluster_points = X[self.clusters == i]
+            if len(cluster_points) > 0:
+                centroids[i] = cluster_points.mean(axis=0)
+        return centroids
+    
+    def predict(self, X):
+        return self._assign_clusters(X)
+
+# Example
+X, y_true = make_blobs(n_samples=300, centers=3, n_features=2, random_state=42)
+
+model = KMeansScratch(k=3, max_iters=100)
+model.fit(X)
+
+# Visualize
+plt.figure(figsize=(12, 5))
+
+plt.subplot(1, 2, 1)
+plt.scatter(X[:, 0], X[:, 1], c=y_true, cmap='viridis')
+plt.title('True Labels')
+
+plt.subplot(1, 2, 2)
+plt.scatter(X[:, 0], X[:, 1], c=model.clusters, cmap='viridis')
+plt.scatter(model.centroids[:, 0], model.centroids[:, 1], 
+           marker='X', s=200, c='red', edgecolors='black', linewidths=2)
+plt.title('K-Means Clustering')
+
+plt.tight_layout()
+plt.show()
+```
+
+### Q14: Implement Decision Tree from scratch (simplified).
+```python
+import numpy as np
+from collections import Counter
+
+class Node:
+    def __init__(self, feature=None, threshold=None, left=None, right=None, value=None):
+        self.feature = feature
+        self.threshold = threshold
+        self.left = left
+        self.right = right
+        self.value = value
+    
+    def is_leaf(self):
+        return self.value is not None
+
+class DecisionTreeScratch:
+    def __init__(self, max_depth=10, min_samples_split=2):
+        self.max_depth = max_depth
+        self.min_samples_split = min_samples_split
+        self.root = None
+    
+    def fit(self, X, y):
+        self.root = self._grow_tree(X, y)
+        return self
+    
+    def _grow_tree(self, X, y, depth=0):
+        n_samples, n_features = X.shape
+        n_classes = len(np.unique(y))
+        
+        # Stopping criteria
+        if (depth >= self.max_depth or n_classes == 1 or 
+            n_samples < self.min_samples_split):
+            leaf_value = self._most_common_label(y)
+            return Node(value=leaf_value)
+        
+        # Find best split
+        best_feature, best_threshold = self._best_split(X, y, n_features)
+        
+        # Create child nodes
+        left_idxs = X[:, best_feature] < best_threshold
+        right_idxs = ~left_idxs
+        
+        left = self._grow_tree(X[left_idxs], y[left_idxs], depth + 1)
+        right = self._grow_tree(X[right_idxs], y[right_idxs], depth + 1)
+        
+        return Node(best_feature, best_threshold, left, right)
+    
+    def _best_split(self, X, y, n_features):
+        best_gain = -1
+        split_feature, split_threshold = None, None
+        
+        for feature in range(n_features):
+            thresholds = np.unique(X[:, feature])
+            
+            for threshold in thresholds:
+                gain = self._information_gain(X[:, feature], y, threshold)
+                
+                if gain > best_gain:
+                    best_gain = gain
+                    split_feature = feature
+                    split_threshold = threshold
+        
+        return split_feature, split_threshold
+    
+    def _information_gain(self, X_column, y, threshold):
+        # Parent entropy
+        parent_entropy = self._entropy(y)
+        
+        # Split
+        left_idxs = X_column < threshold
+        right_idxs = ~left_idxs
+        
+        if np.sum(left_idxs) == 0 or np.sum(right_idxs) == 0:
+            return 0
+        
+        # Weighted child entropy
+        n = len(y)
+        n_left, n_right = np.sum(left_idxs), np.sum(right_idxs)
+        e_left, e_right = self._entropy(y[left_idxs]), self._entropy(y[right_idxs])
+        child_entropy = (n_left/n) * e_left + (n_right/n) * e_right
+        
+        return parent_entropy - child_entropy
+    
+    def _entropy(self, y):
+        counts = np.bincount(y)
+        probabilities = counts / len(y)
+        return -np.sum([p * np.log2(p) for p in probabilities if p > 0])
+    
+    def _most_common_label(self, y):
+        counter = Counter(y)
+        return counter.most_common(1)[0][0]
+    
+    def predict(self, X):
+        return np.array([self._traverse_tree(x, self.root) for x in X])
+    
+    def _traverse_tree(self, x, node):
+        if node.is_leaf():
+            return node.value
+        
+        if x[node.feature] < node.threshold:
+            return self._traverse_tree(x, node.left)
+        return self._traverse_tree(x, node.right)
+
+# Example
+from sklearn.datasets import load_iris
+from sklearn.model_selection import train_test_split
+
+iris = load_iris()
+X, y = iris.data, iris.target
+
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+model = DecisionTreeScratch(max_depth=5)
+model.fit(X_train, y_train)
+
+predictions = model.predict(X_test)
+accuracy = np.mean(predictions == y_test)
+print(f"Accuracy: {accuracy:.4f}")
+```
+
+### Q15: What is Random Forest? Explain and implement.
+```python
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.datasets import make_classification
+from sklearn.model_selection import train_test_split
+import numpy as np
+
+# Theory: Random Forest = Multiple Decision Trees + Bagging + Feature Randomness
+
+def demonstrate_random_forest():
+    # Generate data
+    X, y = make_classification(n_samples=1000, n_features=20, 
+                              n_informative=15, n_redundant=5, random_state=42)
+    
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+    
+    # Train Random Forest
+    rf = RandomForestClassifier(n_estimators=100, max_depth=10, random_state=42)
+    rf.fit(X_train, y_train)
+    
+    # Evaluate
+    train_accuracy = rf.score(X_train, y_train)
+    test_accuracy = rf.score(X_test, y_test)
+    
+    print(f"Training Accuracy: {train_accuracy:.4f}")
+    print(f"Testing Accuracy: {test_accuracy:.4f}")
+    
+    # Feature importance
+    importances = rf.feature_importances_
+    indices = np.argsort(importances)[::-1]
+    
+    print("\nTop 5 Feature Importances:")
+    for i in range(5):
+        print(f"Feature {indices[i]}: {importances[indices[i]]:.4f}")
+
+demonstrate_random_forest()
+```
+
+---
+
+## 4. NEURAL NETWORKS & DEEP LEARNING BASICS
+
+### Q16: Explain a basic neuron and implement the activation functions.
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Activation Functions
+def sigmoid(x):
+    return 1 / (1 + np.exp(-x))
+
+def tanh(x):
+    return np.tanh(x)
+
+def relu(x):
+    return np.maximum(0, x)
+
+def leaky_relu(x, alpha=0.01):
+    return np.where(x > 0, x, alpha * x)
+
+def softmax(x):
+    exp_x = np.exp(x - np.max(x))
+    return exp_x / np.sum(exp_x)
+
+# Visualize activation functions
+def plot_activation_functions():
+    x = np.linspace(-5, 5, 100)
+    
+    fig, axes = plt.subplots(2, 3, figsize=(15, 8))
+    
+    activations = [
+        (sigmoid, 'Sigmoid'),
+        (tanh, 'Tanh'),
+        (relu, 'ReLU'),
+        (leaky_relu, 'Leaky ReLU'),
+    ]
+    
+    for idx, (func, name) in enumerate(activations):
+        ax = axes[idx // 3, idx % 3]
+        ax.plot(x, func(x))
+        ax.set_title(name)
+        ax.grid(True)
+        ax.axhline(y=0, color='k', linewidth=0.5)
+        ax.axvline(x=0, color='k', linewidth=0.5)
+    
+    # Softmax (different scale)
+    ax = axes[1, 2]
+    x_soft = np.array([1, 2, 3, 4, 5])
+    y_soft = softmax(x_soft)
+    ax.bar(range(len(y_soft)), y_soft)
+    ax.set_title('Softmax')
+    ax.set_xlabel('Class')
+    ax.set_ylabel('Probability')
+    
+    plt.tight_layout()
+    plt.show()
+
+plot_activation_functions()
+
+# Basic Neuron
+class Neuron:
+    def __init__(self, n_inputs, activation='sigmoid'):
+        self.weights = np.random.randn(n_inputs)
+        self.bias = np.random.randn()
+        self.activation = activation
+    
+    def forward(self, inputs):
+        z = np.dot(inputs, self.weights) + self.bias
+        
+        if self.activation == 'sigmoid':
+            return sigmoid(z)
+        elif self.activation == 'relu':
+            return relu(z)
+        elif self.activation == 'tanh':
+            return tanh(z)
+        return z
+
+# Example
+neuron = Neuron(n_inputs=3, activation='sigmoid')
+inputs = np.array([1.0, 2.0, 3.0])
+output = neuron.forward(inputs)
+print(f"Neuron output: {output:.4f}")
+```
+
+### Q17: Implement a Neural Network from scratch (Forward and Backpropagation).
+```python
+import numpy as np
+
+class NeuralNetworkScratch:
+    def __init__(self, layer_sizes, learning_rate=0.01):
+        """
+        layer_sizes: list of integers [input_size, hidden1_size, ..., output_size]
+        """
+        self.layer_sizes = layer_sizes
+        self.lr = learning_rate
+        self.weights = []
+        self.biases = []
+        
+        # Initialize weights and biases
+        for i in range(len(layer_sizes) - 1):
+            w = np.random.randn(layer_sizes[i], layer_sizes[i+1]) * 0.01
+            b = np.zeros((1, layer_sizes[i+1]))
+            self.weights.append(w)
+            self.biases.append(b)
+    
+    def sigmoid(self, z):
+        return 1 / (1 + np.exp(-np.clip(z, -500, 500)))
+    
+    def sigmoid_derivative(self, z):
+        s = self.sigmoid(z)
+        return s * (1 - s)
+    
+    def forward_propagation(self, X):
+        """Forward pass through the network"""
+        self.z_values = []
+        self.activations = [X]
+        
+        A = X
+        for i in range(len(self.weights)):
+            Z = np.dot(A, self.weights[i]) + self.biases[i]
+            self.z_values.append(Z)
+            
+            if i == len(self.weights) - 1:  # Output layer
+                A = self.sigmoid(Z)
+            else:  # Hidden layers
+                A = self.sigmoid(Z)
+            
+            self.activations.append(A)
+        
+        return A
+    
+    def backward_propagation(self, X, y):
+        """Backward pass to compute gradients"""
+        m = X.shape[0]
+        
+        # Output layer error
+        dZ = self.activations[-1] - y
+        
+        # Initialize gradient lists
+        dW = []
+        dB = []
+        
+        # Backpropagate through layers
+        for i in range(len(self.weights) - 1, -1, -1):
+            # Compute gradients
+            dW_temp = (1/m) * np.dot(self.activations[i].T, dZ)
+            dB_temp = (1/m) * np.sum(dZ, axis=0, keepdims=True)
+            
+            dW.insert(0, dW_temp)
+            dB.insert(0, dB_temp)
+            
+            if i > 0:
+                # Propagate error to previous layer
+                dA = np.dot(dZ, self.weights[i].T)
+                dZ = dA * self.sigmoid_derivative(self.z_values[i-1])
+        
+        return dW, dB
+    
+    def update_parameters(self, dW, dB):
+        """Update weights and biases using gradients"""
+        for i in range(len(self.weights)):
+            self.weights[i] -= self.lr * dW[i]
+            self.biases[i] -= self.lr * dB[i]
+    
+    def compute_loss(self, y_true, y_pred):
+        """Binary cross-entropy loss"""
+        m = y_true.shape[0]
+        loss = -(1/m) * np.sum(y_true * np.log(y_pred + 1e-8) + 
+                               (1 - y_true) * np.log(1 - y_pred + 1e-8))
+        return loss
+    
+    def fit(self, X, y, epochs=1000, verbose=True):
+        """Train the neural network"""
+        losses = []
+        
+        for epoch in range(epochs):
+            # Forward propagation
+            y_pred = self.forward_propagation(X)
+            
+            # Compute loss
+            loss = self.compute_loss(y, y_pred)
+            losses.append(loss)
+            
+            # Backward propagation
+            dW, dB = self.backward_propagation(X, y)
+            
+            # Update parameters
+            self.update_parameters(dW, dB)
+            
+            if verbose and epoch % 100 == 0:
+                print(f"Epoch {epoch}, Loss: {loss:.4f}")
+        
+        return losses
+    
+    def predict(self, X):
+        """Make predictions"""
+        return self.forward_propagation(X)
+
+# Example: XOR Problem
+print("Training Neural Network on XOR Problem")
+print("-" * 50)
+
+X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
+y = np.array([[0], [1], [1], [0]])
+
+# Create network: 2 inputs -> 4 hidden -> 1 output
+nn = NeuralNetworkScratch(layer_sizes=[2, 4, 1], learning_rate=0.5)
+
+# Train
+losses = nn.fit(X, y, epochs=5000, verbose=True)
+
+# Test
+predictions = nn.predict(X)
+print("\nPredictions:")
+for i in range(len(X)):
+    print(f"Input: {X[i]}, Predicted: {predictions[i][0]:.4f}, Actual: {y[i][0]}")
+
+# Plot loss
+plt.figure(figsize=(10, 6))
+plt.plot(losses)
+plt.xlabel('Epoch')
+plt.ylabel('Loss')
+plt.title('Training Loss')
+plt.grid(True)
+plt.show()
+```
+
+### Q18: Explain Gradient Descent and its variants.
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+
+# 1. Batch Gradient Descent
+def batch_gradient_descent(X, y, learning_rate=0.01, epochs=1000):
+    m, n = X.shape
+    theta = np.zeros(n)
+    losses = []
+    
+    for epoch in range(epochs):
+        # Compute predictions
+        predictions = X.dot(theta)
+        
+        # Compute error
+        errors = predictions - y
+        
+        # Compute gradient (using all samples)
+        gradient = (1/m) * X.T.dot(errors)
+        
+        # Update parameters
+        theta -= learning_rate * gradient
+        
+        # Compute loss
+        loss = (1/(2*m)) * np.sum(errors**2)
+        losses.append(loss)
+    
+    return theta, losses
+
+# 2. Stochastic Gradient Descent
+def stochastic_gradient_descent(X, y, learning_rate=0.01, epochs=1000):
+    m, n = X.shape
+    theta = np.zeros(n)
+    losses = []
+    
+    for epoch in range(epochs):
+        epoch_loss = 0
+        
+        # Shuffle data
+        indices = np.random.permutation(m)
+        X_shuffled = X[indices]
+        y_shuffled = y[indices]
+        
+        for i in range(m):
+            # Use single sample
+            xi = X_shuffled[i:i+1]
+            yi = y_shuffled[i:i+1]
+            
+            # Compute prediction
+            prediction = xi.dot(theta)
+            
+            # Compute error
+            error = prediction - yi
+            
+            # Compute gradient
+            gradient = xi.T.dot(error)
+            
+            # Update parameters
+            theta -= learning_rate * gradient
+            
+            # Accumulate loss
+            epoch_loss += (1/2) * error**2
+        
+        losses.append(epoch_loss[0]/m)
+    
+    return theta, losses
+
+# 3. Mini-batch Gradient Descent
+def mini_batch_gradient_descent(X, y, learning_rate=0.01, epochs=1000, batch_size=32):
+    m, n = X.shape
+    theta = np.zeros(n)
+    losses = []
+    
+    for epoch in range(epochs):
+        epoch_loss = 0
+        
+        # Shuffle data
+        indices = np.random.permutation(m)
+        X_shuffled = X[indices]
+        y_shuffled = y[indices]
+        
+        # Process mini-batches
+        for i in range(0, m, batch_size):
+            Xi = X_shuffled[i:i+batch_size]
+            yi = y_shuffled[i:i+batch_size]
+            
+            batch_m = Xi.shape[0]
+            
+            # Compute predictions
+            predictions = Xi.dot(theta)
+            
+            # Compute errors
+            errors = predictions - yi
+            
+            # Compute gradient
+            gradient = (1/batch_m) * Xi.T.dot(errors)
+            
+            # Update parameters
+            theta -= learning_rate * gradient
+            
+            # Accumulate loss
+            epoch_loss += (1/(2*batch_m)) * np.sum(errors**2)
+        
+        losses.append(epoch_loss)
+    
+    return theta, losses
+
+# Example comparison
+np.random.seed(42)
+X = 2 * np.random.rand(100, 1)
+X_b = np.c_[np.ones((100, 1)), X]  # Add bias term
+y = 4 + 3 * X + np.random.randn(100, 1)
+y = y.ravel()
+
+# Train with different methods
+theta_batch, losses_batch = batch_gradient_descent(X_b, y, learning_rate=0.1, epochs=100)
+theta_sgd, losses_sgd = stochastic_gradient_descent(X_b, y, learning_rate=0.01, epochs=100)
+theta_minibatch, losses_minibatch = mini_batch_gradient_descent(X_b, y, learning_rate=0.05, epochs=100, batch_size=10)
+
+# Plot comparison
+plt.figure(figsize=(12, 5))
+
+plt.subplot(1, 2, 1)
+plt.plot(losses_batch, label='Batch GD')
+plt.plot(losses_sgd, label='SGD', alpha=0.7)
+plt.plot(losses_minibatch, label='Mini-batch GD')
+plt.xlabel('Epoch')
+plt.ylabel('Loss')
+plt.title('Loss Comparison')
+plt.legend()
+plt.grid(True)
+
+plt.subplot(1, 2, 2)
+plt.scatter(X, y, alpha=0.5)
+plt.plot(X, X_b.dot(theta_batch), 'r-', label='Batch GD', linewidth=2)
+plt.plot(X, X_b.dot(theta_sgd), 'g--', label='SGD', linewidth=2)
+plt.plot(X, X_b.dot(theta_minibatch), 'b:', label='Mini-batch GD', linewidth=2)
+plt.xlabel('X')
+plt.ylabel('y')
+plt.title('Fitted Lines')
+plt.legend()
+
+plt.tight_layout()
+plt.show()
+
+print("Parameters (bias, weight):")
+print(f"Batch GD: {theta_batch}")
+print(f"SGD: {theta_sgd}")
+print(f"Mini-batch GD: {theta_minibatch}")
+```
+
+### Q19: Implement different optimizers (SGD, Momentum, Adam).
+```python
+import numpy as np
+
+class Optimizer:
+    """Base optimizer class"""
+    def __init__(self, learning_rate=0.01):
+        self.lr = learning_rate
+    
+    def update(self, params, grads):
+        raise NotImplementedError
+
+class SGD(Optimizer):
+    """Stochastic Gradient Descent"""
+    def update(self, params, grads):
+        for key in params.keys():
+            params[key] -= self.lr * grads[key]
+
+class Momentum(Optimizer):
+    """SGD with Momentum"""
+    def __init__(self, learning_rate=0.01, momentum=0.9):
+        super().__init__(learning_rate)
+        self.momentum = momentum
+        self.velocity = None
+    
+    def update(self, params, grads):
+        if self.velocity is None:
+            self.velocity = {}
+            for key, val in params.items():
+                self.velocity[key] = np.zeros_like(val)
+        
+        for key in params.keys():
+            self.velocity[key] = self.momentum * self.velocity[key] - self.lr * grads[key]
+            params[key] += self.velocity[key]
+
+class Adam(Optimizer):
+    """Adam Optimizer"""
+    def __init__(self, learning_rate=0.001, beta1=0.9, beta2=0.999, epsilon=1e-8):
+        super().__init__(learning_rate)
+        self.beta1 = beta1
+        self.beta2 = beta2
+        self.epsilon = epsilon
+        self.m = None
+        self.v = None
+        self.t = 0
+    
+    def update(self, params, grads):
+        if self.m is None:
+            self.m = {}
+            self.v = {}
+            for key, val in params.items():
+                self.m[key] = np.zeros_like(val)
+                self.v[key] = np.zeros_like(val)
+        
+        self.t += 1
+        
+        for key in params.keys():
+            # Update biased first moment estimate
+            self.m[key] = self.beta1 * self.m[key] + (1 - self.beta1) * grads[key]
+            
+            # Update biased second raw moment estimate
+            self.v[key] = self.beta2 * self.v[key] + (1 - self.beta2) * (grads[key]**2)
+            
+            # Compute bias-corrected first moment estimate
+            m_hat = self.m[key] / (1 - self.beta1**self.t)
+            
+            # Compute bias-corrected second raw moment estimate
+            v_hat = self.v[key] / (1 - self.beta2**self.t)
+            
+            # Update parameters
+            params[key] -= self.lr * m_hat / (np.sqrt(v_hat) + self.epsilon)
+
+# Test optimizers on a simple problem
+def test_optimizers():
+    # Generate data
+    np.random.seed(42)
+    X = 2 * np.random.rand(100, 1)
+    y = 4 + 3 * X + np.random.randn(100, 1)
+    
+    def train_with_optimizer(optimizer, epochs=100):
+        params = {'w': np.random.randn(1, 1), 'b': np.zeros((1, 1))}
+        losses = []
+        
+        for epoch in range(epochs):
+            # Forward pass
+            y_pred = X.dot(params['w']) + params['b']
+            
+            # Compute loss
+            loss = np.mean((y_pred - y)**2)
+            losses.append(loss)
+            
+            # Compute gradients
+            dw = (2/len(X)) * X.T.dot(y_pred - y)
+            db = (2/len(X)) * np.sum(y_pred - y)
+            
+            grads = {'w': dw, 'b': db}
+            
+            # Update parameters
+            optimizer.update(params, grads)
+        
+        return losses, params
+    
+    # Train with different optimizers
+    optimizers = {
+        'SGD': SGD(learning_rate=0.01),
+        'Momentum': Momentum(learning_rate=0.01, momentum=0.9),
+        'Adam': Adam(learning_rate=0.1)
+    }
+    
+    plt.figure(figsize=(12, 5))
+    
+    for name, opt in optimizers.items():
+        losses, params = train_with_optimizer(opt, epochs=100)
+        plt.plot(losses, label=name)
+        print(f"{name} - Final loss: {losses[-1]:.4f}, w: {params['w'][0][0]:.2f}, b: {params['b'][0][0]:.2f}")
+    
+    plt.xlabel('Epoch')
+    plt.ylabel('Loss')
+    plt.title('Optimizer Comparison')
+    plt.legend()
+    plt.grid(True)
+    plt.yscale('log')
+    plt.show()
+
+test_optimizers()
+```
+
+### Q20: What is Dropout? Implement it.
+```python
+import numpy as np
+
+class Dropout:
+    """
+    Dropout layer for regularization
+    Randomly sets input units to 0 with probability `rate` during training
+    """
+    def __init__(self, rate=0.5):
+        self.rate = rate
+        self.mask = None
+    
+    def forward(self, X, training=True):
+        if training:
+            # Create dropout mask
+            self.mask = np.random.binomial(1, 1-self.rate, size=X.shape) / (1-self.rate)
+            return X * self.mask
+        else:
+            # No dropout during inference
+            return X
+    
+    def backward(self, dout):
+        return dout * self.mask
+
+# Demonstrate overfitting without dropout and regularization with dropout
+def demonstrate_dropout():
+    from sklearn.datasets import make_classification
+    from sklearn.model_selection import train_test_split
+    
+    # Generate data
+    X, y = make_classification(n_samples=1000, n_features=20, n_informative=10,
+                              n_redundant=10, random_state=42)
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+    
+    # Simple network class with dropout option
+    class SimpleNN:
+        def __init__(self, input_size, hidden_size, output_size, use_dropout=False, dropout_rate=0.5):
+            self.W1 = np.random.randn(input_size, hidden_size) * 0.01
+            self.b1 = np.zeros((1, hidden_size))
+            self.W2 = np.random.randn(hidden_size, output_size) * 0.01
+            self.b2 = np.zeros((1, output_size))
+            self.use_dropout = use_dropout
+            if use_dropout:
+                self.dropout = Dropout(dropout_rate)
+        
+        def forward(self, X, training=True):
+            self.z1 = X.dot(self.W1) + self.b1
+            self.a1 = np.maximum(0, self.z1)  # ReLU
+            
+            if self.use_dropout:
+                self.a1 = self.dropout.forward(self.a1, training=training)
+            
+            self.z2 = self.a1.dot(self.W2) + self.b2
+            self.a2 = 1 / (1 + np.exp(-self.z2))  # Sigmoid
+            return self.a2
+        
+        def train_step(self, X, y, lr=0.01):
+            m = X.shape[0]
+            
+            # Forward pass
+            output = self.forward(X, training=True)
+            
+            # Backward pass
+            dz2 = output - y.reshape(-1, 1)
+            dW2 = (1/m) * self.a1.T.dot(dz2)
+            db2 = (1/m) * np.sum(dz2, axis=0, keepdims=True)
+            
+            da1 = dz2.dot(self.W2.T)
+            if self.use_dropout:
+                da1 = self.dropout.backward(da1)
+            
+            dz1 = da1 * (self.z1 > 0)  # ReLU derivative
+            dW1 = (1/m) * X.T.dot(dz1)
+            db1 = (1/m) * np.sum(dz1, axis=0, keepdims=True)
+            
+            # Update weights
+            self.W1 -= lr * dW1
+            self.b1 -= lr * db1
+            self.W2 -= lr * dW2
+            self.b2 -= lr * db2
+        
+        def evaluate(self, X, y):
+            output = self.forward(X, training=False)
+            predictions = (output > 0.5).astype(int).ravel()
+            accuracy = np.mean(predictions == y)
+            return accuracy
+    
+    # Train without dropout
+    nn_no_dropout = SimpleNN(20, 100, 1, use_dropout=False)
+    train_acc_no_dropout = []
+    test_acc_no_dropout = []
+    
+    for epoch in range(200):
+        nn_no_dropout.train_step(X_train, y_train, lr=0.1)
+        train_acc = nn_no_dropout.evaluate(X_train, y_train)
+        test_acc = nn_no_dropout.evaluate(X_test, y_test)
+        train_acc_no_dropout.append(train_acc)
+        test_acc_no_dropout.append(test_acc)
+    
+    # Train with dropout
+    nn_with_dropout = SimpleNN(20, 100, 1, use_dropout=True, dropout_rate=0.5)
+    train_acc_with_dropout = []
+    test_acc_with_dropout = []
+    
+    for epoch in range(200):
+        nn_with_dropout.train_step(X_train, y_train, lr=0.1)
+        train_acc = nn_with_dropout.evaluate(X_train, y_train)
+        test_acc = nn_with_dropout.evaluate(X_test, y_test)
+        train_acc_with_dropout.append(train_acc)
+        test_acc_with_dropout.append(test_acc)
+    
+    # Plot results
+    plt.figure(figsize=(14, 5))
+    
+    plt.subplot(1, 2, 1)
+    plt.plot(train_acc_no_dropout, label='Train')
+    plt.plot(test_acc_no_dropout, label='Test')
+    plt.xlabel('Epoch')
+    plt.ylabel('Accuracy')
+    plt.title('Without Dropout (Overfitting)')
+    plt.legend()
+    plt.grid(True)
+    
+    plt.subplot(1, 2, 2)
+    plt.plot(train_acc_with_dropout, label='Train')
+    plt.plot(test_acc_with_dropout, label='Test')
+    plt.xlabel('Epoch')
+    plt.ylabel('Accuracy')
+    plt.title('With Dropout (Better Generalization)')
+    plt.legend()
+    plt.grid(True)
+    
+    plt.tight_layout()
+    plt.show()
+    
+    print(f"Without Dropout - Train: {train_acc_no_dropout[-1]:.4f}, Test: {test_acc_no_dropout[-1]:.4f}")
+    print(f"With Dropout - Train: {train_acc_with_dropout[-1]:.4f}, Test: {test_acc_with_dropout[-1]:.4f}")
+
+demonstrate_dropout()
+```
+
+---
+
+## 5. ADVANCED DEEP LEARNING ARCHITECTURES
+
+### Q21: Implement a Convolutional Neural Network (CNN) using Keras.
+```python
+import tensorflow as tf
+from tensorflow import keras
+from tensorflow.keras import layers
+import numpy as np
+import matplotlib.pyplot as plt
+
+# Load and preprocess data
+(X_train, y_train), (X_test, y_test) = keras.datasets.mnist.load_data()
+
+# Normalize pixel values
+X_train = X_train.astype('float32') / 255.0
+X_test = X_test.astype('float32') / 255.0
+
+# Reshape data (add channel dimension)
+X_train = X_train.reshape(-1, 28, 28, 1)
+X_test = X_test.reshape(-1, 28, 28, 1)
+
+# Build CNN model
+def create_cnn():
+    model = keras.Sequential([
+        # First convolutional block
+        layers.Conv2D(32, (3, 3), activation='relu', input_shape=(28, 28, 1)),
+        layers.MaxPooling2D((2, 2)),
+        
+        # Second convolutional block
+        layers.Conv2D(64, (3, 3), activation='relu'),
+        layers.MaxPooling2D((2, 2)),
+        
+        # Third convolutional block
+        layers.Conv2D(64, (3, 3), activation='relu'),
+        
+        # Fully connected layers
+        layers.Flatten(),
+        layers.Dense(64, activation='relu'),
+        layers.Dropout(0.5),
+        layers.Dense(10, activation='softmax')
+    ])
+    
+    return model
+
+model = create_cnn()
+model.summary()
+
+# Compile model
+model.compile(
+    optimizer='adam',
+    loss='sparse_categorical_crossentropy',
+    metrics=['accuracy']
+)
+
+# Train model
+history = model.fit(
+    X_train, y_train,
+    batch_size=128,
+    epochs=10,
+    validation_split=0.2,
+    verbose=1
+)
+
+# Evaluate
+test_loss, test_acc = model.evaluate(X_test, y_test, verbose=0)
+print(f'\nTest accuracy: {test_acc:.4f}')
+
+# Plot training history
+plt.figure(figsize=(12, 4))
+
+plt.subplot(1, 2, 1)
+plt.plot(history.history['loss'], label='Train Loss')
+plt.plot(history.history['val_loss'], label='Val Loss')
+plt.xlabel('Epoch')
+plt.ylabel('Loss')
+plt.title('Training and Validation Loss')
+plt.legend()
+plt.grid(True)
+
+plt.subplot(1, 2, 2)
+plt.plot(history.history['accuracy'], label='Train Accuracy')
+plt.plot(history.history['val_accuracy'], label='Val Accuracy')
+plt.xlabel('Epoch')
+plt.ylabel('Accuracy')
+plt.title('Training and Validation Accuracy')
+plt.legend()
+plt.grid(True)
+
+plt.tight_layout()
+plt.show()
+
+# Visualize predictions
+def visualize_predictions(model, X_test, y_test, num_images=10):
+    predictions = model.predict(X_test[:num_images])
+    
+    fig, axes = plt.subplots(2, 5, figsize=(15, 6))
+    axes = axes.ravel()
+    
+    for i in range(num_images):
+        axes[i].imshow(X_test[i].reshape(28, 28), cmap='gray')
+        pred_label = np.argmax(predictions[i])
+        true_label = y_test[i]
+        color = 'green' if pred_label == true_label else 'red'
+        axes[i].set_title(f'Pred: {pred_label}, True: {true_label}', color=color)
+        axes[i].axis('off')
+    
+    plt.tight_layout()
+    plt.show()
+
+visualize_predictions(model, X_test, y_test)
+```
+
+### Q22: What is Transfer Learning? Implement using pre-trained model.
+**Theory**: Using a pre-trained model's learned features for a new task
+
+```python
+from tensorflow.keras.applications import VGG16
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+from tensorflow.keras import layers, Model
+
+# Load pre-trained VGG16 (without top classification layers)
+def create_transfer_learning_model(num_classes=10):
+    base_model = VGG16(
+        weights='imagenet',
+        include_top=False,
+        input_shape=(224, 224, 3)
+    )
+    
+    # Freeze base model layers
+    base_model.trainable = False
+    
+    # Add custom classification head
+    x = base_model.output
+    x = layers.GlobalAveragePooling2D()(x)
+    x = layers.Dense(256, activation='relu')(x)
+    x = layers.Dropout(0.5)(x)
+    outputs = layers.Dense(num_classes, activation='softmax')(x)
+    
+    model = Model(inputs=base_model.input, outputs=outputs)
+    
+    return model
+
+# Create model
+model = create_transfer_learning_model(num_classes=10)
+
+# Compile
+model.compile(
+    optimizer=keras.optimizers.Adam(learning_rate=0.0001),
+    loss='categorical_crossentropy',
+    metrics=['accuracy']
+)
+
+print("Transfer Learning Model Created!")
+print(f"Total parameters: {model.count_params()}")
+print(f"Trainable parameters: {sum([tf.size(w).numpy() for w in model.trainable_weights])}")
+
+# Fine-tuning: Unfreeze some layers
+def fine_tune_model(model, num_layers_to_unfreeze=4):
+    # Unfreeze the last few layers
+    for layer in model.layers[-num_layers_to_unfreeze:]:
+        if not isinstance(layer, layers.BatchNormalization):
+            layer.trainable = True
+    
+    # Recompile with lower learning rate
+    model.compile(
+        optimizer=keras.optimizers.Adam(learning_rate=0.00001),
+        loss='categorical_crossentropy',
+        metrics=['accuracy']
+    )
+    
+    return model
+```
+
+### Q23: Implement a Recurrent Neural Network (RNN/LSTM).
+```python
+import tensorflow as tf
+from tensorflow import keras
+from tensorflow.keras import layers
+import numpy as np
+
+# Generate sequence data
+def generate_sequence_data(n_samples=1000, sequence_length=50):
+    """Generate simple sequence prediction task"""
+    X = []
+    y = []
+    
+    for _ in range(n_samples):
+        sequence = np.random.randn(sequence_length)
+        # Task: predict if sum of sequence > 0
+        label = 1 if np.sum(sequence) > 0 else 0
+        X.append(sequence)
+        y.append(label)
+    
+    return np.array(X), np.array(y)
+
+# Simple RNN
+def create_simple_rnn(sequence_length, units=64):
+    model = keras.Sequential([
+        layers.SimpleRNN(units, input_shape=(sequence_length, 1), return_sequences=False),
+        layers.Dense(32, activation='relu'),
+        layers.Dense(1, activation='sigmoid')
+    ])
+    return model
+
+# LSTM
+def create_lstm(sequence_length, units=64):
+    model = keras.Sequential([
+        layers.LSTM(units, input_shape=(sequence_length, 1), return_sequences=False),
+        layers.Dense(32, activation='relu'),
+        layers.Dense(1, activation='sigmoid')
+    ])
+    return model
+
+# Bidirectional LSTM
+def create_bidirectional_lstm(sequence_length, units=64):
+    model = keras.Sequential([
+        layers.Bidirectional(layers.LSTM(units, return_sequences=False), 
+                           input_shape=(sequence_length, 1)),
+        layers.Dense(32, activation='relu'),
+        layers.Dropout(0.3),
+        layers.Dense(1, activation='sigmoid')
+    ])
+    return model
+
+# Text generation example with LSTM
+def text_generation_example():
+    # Sample text
+    text = """Deep learning is a subset of machine learning. 
+    Machine learning is a subset of artificial intelligence."""
+    
+    # Prepare data
+    chars = sorted(list(set(text)))
+    char_to_idx = {c: i for i, c in enumerate(chars)}
+    idx_to_char = {i: c for i, c in enumerate(chars)}
+    
+    sequence_length = 40
+    sequences = []
+    next_chars = []
+    
+    for i in range(0, len(text) - sequence_length):
+        sequences.append(text[i:i + sequence_length])
+        next_chars.append(text[i + sequence_length])
+    
+    # One-hot encode
+    X = np.zeros((len(sequences), sequence_length, len(chars)))
+    y = np.zeros((len(sequences), len(chars)))
+    
+    for i, sequence in enumerate(sequences):
+        for t, char in enumerate(sequence):
+            X[i, t, char_to_idx[char]] = 1
+        y[i, char_to_idx[next_chars[i]]] = 1
+    
+    # Build model
+    model = keras.Sequential([
+        layers.LSTM(128, input_shape=(sequence_length, len(chars))),
+        layers.Dense(len(chars), activation='softmax')
+    ])
+    
+    model.compile(optimizer='adam', loss='categorical_crossentropy')
+    
+    print("Text Generation Model:")
+    model.summary()
+    
+    return model, X, y, char_to_idx, idx_to_char
+
+# Time series prediction with LSTM
+def time_series_lstm():
+    # Generate sine wave data
+    time_steps = 1000
+    time = np.arange(time_steps)
+    data = np.sin(0.1 * time) + np.random.randn(time_steps) * 0.1
+    
+    # Prepare sequences
+    sequence_length = 50
+    X, y = [], []
+    
+    for i in range(len(data) - sequence_length):
+        X.append(data[i:i+sequence_length])
+        y.append(data[i+sequence_length])
+    
+    X = np.array(X).reshape(-1, sequence_length, 1)
+    y = np.array(y)
+    
+    # Split data
+    split = int(0.8 * len(X))
+    X_train, X_test = X[:split], X[split:]
+    y_train, y_test = y[:split], y[split:]
+    
+    # Build LSTM model
+    model = keras.Sequential([
+        layers.LSTM(50, return_sequences=True, input_shape=(sequence_length, 1)),
+        layers.LSTM(50, return_sequences=False),
+        layers.Dense(25),
+        layers.Dense(1)
+    ])
+    
+    model.compile(optimizer='adam', loss='mse')
+    
+    # Train
+    history = model.fit(X_train, y_train, 
+                       batch_size=32, epochs=20, 
+                       validation_split=0.2, verbose=0)
+    
+    # Predict
+    predictions = model.predict(X_test)
+    
+    # Plot
+    plt.figure(figsize=(14, 5))
+    plt.plot(y_test, label='Actual')
+    plt.plot(predictions, label='Predicted', alpha=0.7)
+    plt.xlabel('Time')
+    plt.ylabel('Value')
+    plt.title('LSTM Time Series Prediction')
+    plt.legend()
+    plt.grid(True)
+    plt.show()
+    
+    return model
+
+print("Running time series LSTM example...")
+time_series_lstm()
+```
+
+### Q24: What is Batch Normalization? Implement and explain.
+**Theory**: Normalizes layer inputs to stabilize and speed up training
+
+```python
+import tensorflow as tf
+from tensorflow import keras
+from tensorflow.keras import layers
+import numpy as np
+
+class BatchNormalizationScratch:
+    """Batch Normalization from scratch"""
+    def __init__(self, num_features, epsilon=1e-5, momentum=0.9):
+        self.epsilon = epsilon
+        self.momentum = momentum
+        
+        # Learnable parameters
+        self.gamma = np.ones(num_features)  # Scale
+        self.beta = np.zeros(num_features)  # Shift
+        
+        # Running statistics
+        self.running_mean = np.zeros(num_features)
+        self.running_var = np.ones(num_features)
+    
+    def forward(self, X, training=True):
+        if training:
+            # Calculate batch statistics
+            batch_mean = np.mean(X, axis=0)
+            batch_var = np.var(X, axis=0)
+            
+            # Normalize
+            X_normalized = (X - batch_mean) / np.sqrt(batch_var + self.epsilon)
+            
+            # Update running statistics
+            self.running_mean = (self.momentum * self.running_mean + 
+                               (1 - self.momentum) * batch_mean)
+            self.running_var = (self.momentum * self.running_var + 
+                              (1 - self.momentum) * batch_var)
+            
+            # Store for backward pass
+            self.cache = (X, X_normalized, batch_mean, batch_var)
+        else:
+            # Use running statistics during inference
+            X_normalized = ((X - self.running_mean) / 
+                          np.sqrt(self.running_var + self.epsilon))
+        
+        # Scale and shift
+        out = self.gamma * X_normalized + self.beta
+        return out
+
+# Compare models with and without Batch Normalization
+def compare_with_without_batchnorm():
+    (X_train, y_train), (X_test, y_test) = keras.datasets.mnist.load_data()
+    X_train = X_train.reshape(-1, 784).astype('float32') / 255.0
+    X_test = X_test.reshape(-1, 784).astype('float32') / 255.0
+    
+    # Model without BatchNorm
+    model_without_bn = keras.Sequential([
+        layers.Dense(256, activation='relu', input_shape=(784,)),
+        layers.Dense(128, activation='relu'),
+        layers.Dense(64, activation='relu'),
+        layers.Dense(10, activation='softmax')
+    ])
+    
+    # Model with BatchNorm
+    model_with_bn = keras.Sequential([
+        layers.Dense(256, use_bias=False, input_shape=(784,)),
+        layers.BatchNormalization(),
+        layers.Activation('relu'),
+        
+        layers.Dense(128, use_bias=False),
+        layers.BatchNormalization(),
+        layers.Activation('relu'),
+        
+        layers.Dense(64, use_bias=False),
+        layers.BatchNormalization(),
+        layers.Activation('relu'),
+        
+        layers.Dense(10, activation='softmax')
+    ])
+    
+    # Compile both models
+    for model in [model_without_bn, model_with_bn]:
+        model.compile(
+            optimizer='adam',
+            loss='sparse_categorical_crossentropy',
+            metrics=['accuracy']
+        )
+    
+    # Train both models
+    print("Training without Batch Normalization...")
+    history_without = model_without_bn.fit(
+        X_train, y_train,
+        batch_size=128,
+        epochs=10,
+        validation_split=0.2,
+        verbose=0
+    )
+    
+    print("Training with Batch Normalization...")
+    history_with = model_with_bn.fit(
+        X_train, y_train,
+        batch_size=128,
+        epochs=10,
+        validation_split=0.2,
+        verbose=0
+    )
+    
+    # Plot comparison
+    plt.figure(figsize=(14, 5))
+    
+    plt.subplot(1, 2, 1)
+    plt.plot(history_without.history['loss'], label='Without BN')
+    plt.plot(history_with.history['loss'], label='With BN')
+    plt.xlabel('Epoch')
+    plt.ylabel('Training Loss')
+    plt.title('Training Loss Comparison')
+    plt.legend()
+    plt.grid(True)
+    
+    plt.subplot(1, 2, 2)
+    plt.plot(history_without.history['val_accuracy'], label='Without BN')
+    plt.plot(history_with.history['val_accuracy'], label='With BN')
+    plt.xlabel('Epoch')
+    plt.ylabel('Validation Accuracy')
+    plt.title('Validation Accuracy Comparison')
+    plt.legend()
+    plt.grid(True)
+    
+    plt.tight_layout()
+    plt.show()
+    
+    # Evaluate on test set
+    test_acc_without = model_without_bn.evaluate(X_test, y_test, verbose=0)[1]
+    test_acc_with = model_with_bn.evaluate(X_test, y_test, verbose=0)[1]
+    
+    print(f"\nTest Accuracy without BN: {test_acc_without:.4f}")
+    print(f"Test Accuracy with BN: {test_acc_with:.4f}")
+
+compare_with_without_batchnorm()
+```
+
+### Q25: Explain and implement Attention Mechanism.
+```python
+import tensorflow as tf
+from tensorflow import keras
+from tensorflow.keras import layers
+import numpy as np
+
+class AttentionLayer(layers.Layer):
+    """Simple attention mechanism"""
+    def __init__(self, units):
+        super(AttentionLayer, self).__init__()
+        self.W1 = layers.Dense(units)
+        self.W2 = layers.Dense(units)
+        self.V = layers.Dense(1)
+    
+    def call(self, query, values):
+        # query shape: (batch_size, hidden_size)
+        # values shape: (batch_size, sequence_length, hidden_size)
+        
+        # Expand query dimensions
+        query_with_time = tf.expand_dims(query, 1)
+        
+        # Calculate attention scores
+        score = self.V(tf.nn.tanh(
+            self.W1(query_with_time) + self.W2(values)
+        ))
+        
+        # Calculate attention weights
+        attention_weights = tf.nn.softmax(score, axis=1)
+        
+        # Calculate context vector
+        context_vector = attention_weights * values
+        context_vector = tf.reduce_sum(context_vector, axis=1)
+        
+        return context_vector, attention_weights
+
+# Example: Sequence-to-sequence with attention
+def seq2seq_with_attention():
+    # Parameters
+    vocab_size = 1000
+    embedding_dim = 256
+    hidden_units = 512
+    
+    # Encoder
+    encoder_inputs = layers.Input(shape=(None,))
+    encoder_embedding = layers.Embedding(vocab_size, embedding_dim)(encoder_inputs)
+    encoder_outputs, state_h, state_c = layers.LSTM(
+        hidden_units, return_sequences=True, return_state=True
+    )(encoder_embedding)
+    encoder_states = [state_h, state_c]
+    
+    # Decoder
+    decoder_inputs = layers.Input(shape=(None,))
+    decoder_embedding = layers.Embedding(vocab_size, embedding_dim)(decoder_inputs)
+    decoder_lstm = layers.LSTM(hidden_units, return_sequences=True, return_state=True)
+    decoder_outputs, _, _ = decoder_lstm(
+        decoder_embedding, initial_state=encoder_states
+    )
+    
+    # Attention
+    attention = AttentionLayer(10)
+    
+    # Apply attention to each decoder time step
+    attention_result, attention_weights = attention(state_h, encoder_outputs)
+    
+    # Concatenate attention output with decoder output
+    decoder_concat = layers.Concatenate(axis=-1)([
+        decoder_outputs[:, 0, :],  # First time step
+        attention_result
+    ])
+    
+    # Final output layer
+    decoder_dense = layers.Dense(vocab_size, activation='softmax')
+    output = decoder_dense(decoder_concat)
+    
+    model = keras.Model([encoder_inputs, decoder_inputs], output)
+    
+    return model
+
+# Self-attention mechanism
+class SelfAttention(layers.Layer):
+    def __init__(self, d_model):
+        super(SelfAttention, self).__init__()
+        self.d_model = d_model
+        self.query_dense = layers.Dense(d_model)
+        self.key_dense = layers.Dense(d_model)
+        self.value_dense = layers.Dense(d_model)
+    
+    def call(self, inputs):
+        # inputs shape: (batch_size, seq_len, d_model)
+        
+        # Linear projections
+        query = self.query_dense(inputs)  # (batch_size, seq_len, d_model)
+        key = self.key_dense(inputs)
+        value = self.value_dense(inputs)
+        
+        # Scaled dot-product attention
+        matmul_qk = tf.matmul(query, key, transpose_b=True)
+        
+        # Scale
+        dk = tf.cast(tf.shape(key)[-1], tf.float32)
+        scaled_attention_logits = matmul_qk / tf.math.sqrt(dk)
+        
+        # Softmax
+        attention_weights = tf.nn.softmax(scaled_attention_logits, axis=-1)
+        
+        # Apply attention weights
+        output = tf.matmul(attention_weights, value)
+        
+        return output, attention_weights
+
+# Visualize attention weights
+def visualize_attention():
+    # Create dummy data
+    sequence_length = 10
+    d_model = 64
+    batch_size = 1
+    
+    inputs = tf.random.normal((batch_size, sequence_length, d_model))
+    
+    # Apply self-attention
+    attention_layer = SelfAttention(d_model)
+    output, attention_weights = attention_layer(inputs)
+    
+    # Plot attention weights
+    plt.figure(figsize=(8, 8))
+    plt.imshow(attention_weights[0], cmap='viridis')
+    plt.colorbar()
+    plt.xlabel('Key Position')
+    plt.ylabel('Query Position')
+    plt.title('Self-Attention Weights')
+    plt.show()
+    
+    print("Output shape:", output.shape)
+    print("Attention weights shape:", attention_weights.shape)
+
+visualize_attention()
+```
+
+---
+
+## 6. MODEL EVALUATION & OPTIMIZATION
+
+### Q26: Explain different evaluation metrics. Implement them.
+```python
+import numpy as np
+from sklearn.metrics import (accuracy_score, precision_score, recall_score, 
+                            f1_score, confusion_matrix, roc_auc_score, 
+                            roc_curve, classification_report)
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+def calculate_all_metrics(y_true, y_pred, y_pred_proba=None):
+    """Calculate comprehensive classification metrics"""
+    
+    # Basic metrics
+    accuracy = accuracy_score(y_true, y_pred)
+    precision = precision_score(y_true, y_pred, average='binary')
+    recall = recall_score(y_true, y_pred, average='binary')
+    f1 = f1_score(y_true, y_pred, average='binary')
+    
+    print("="*50)
+    print("CLASSIFICATION METRICS")
+    print("="*50)
+    print(f"Accuracy:  {accuracy:.4f}")
+    print(f"Precision: {precision:.4f}")
+    print(f"Recall:    {recall:.4f}")
+    print(f"F1-Score:  {f1:.4f}")
+    
+    # Confusion Matrix
+    cm = confusion_matrix(y_true, y_pred)
+    
+    print("\nConfusion Matrix:")
+    print(cm)
+    
+    # Calculate manually
+    tn, fp, fn, tp = cm.ravel()
+    print(f"\nTrue Positives:  {tp}")
+    print(f"True Negatives:  {tn}")
+    print(f"False Positives: {fp}")
+    print(f"False Negatives: {fn}")
+    
+    # Manual calculation
+    accuracy_manual = (tp + tn) / (tp + tn + fp + fn)
+    precision_manual = tp / (tp + fp) if (tp + fp) > 0 else 0
+    recall_manual = tp / (tp + fn) if (tp + fn) > 0 else 0
+    f1_manual = 2 * (precision_manual * recall_manual) / (precision_manual + recall_manual) if (precision_manual + recall_manual) > 0 else 0
+    
+    print("\nManually Calculated:")
+    print(f"Accuracy:  {accuracy_manual:.4f}")
+    print(f"Precision: {precision_manual:.4f}")
+    print(f"Recall:    {recall_manual:.4f}")
+    print(f"F1-Score:  {f1_manual:.4f}")
+    
+    # Specificity and Sensitivity
+    specificity = tn / (tn + fp) if (tn + fp) > 0 else 0
+    sensitivity = recall_manual  # Same as recall
+    
+    print(f"\nSpecificity: {specificity:.4f}")
+    print(f"Sensitivity: {sensitivity:.4f}")
+    
+    # Plot confusion matrix
+    plt.figure(figsize=(8, 6))
+    sns.heatmap(cm, annot=True, fmt='d', cmap='Blues')
+    plt.xlabel('Predicted')
+    plt.ylabel('Actual')
+    plt.title('Confusion Matrix')
+    plt.show()
+    
+    # ROC Curve and AUC (if probabilities provided)
+    if y_pred_proba is not None:
+        auc = roc_auc_score(y_true, y_pred_proba)
+        fpr, tpr, thresholds = roc_curve(y_true, y_pred_proba)
+        
+        print(f"\nAUC-ROC: {auc:.4f}")
+        
+        plt.figure(figsize=(8, 6))
+        plt.plot(fpr, tpr, label=f'ROC Curve (AUC = {auc:.4f})')
+        plt.plot([0, 1], [0, 1], 'k--', label='Random Classifier')
+        plt.xlabel('False Positive Rate')
+        plt.ylabel('True Positive Rate')
+        plt.title('ROC Curve')
+        plt.legend()
+        plt.grid(True)
+        plt.show()
+    
+    # Classification report
+    print("\nDetailed Classification Report:")
+    print(classification_report(y_true, y_pred))
+
+# Example usage
+from sklearn.datasets import make_classification
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+
+# Generate data
+X, y = make_classification(n_samples=1000, n_features=20, random_state=42)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=42)
+
+# Train model
+model = LogisticRegression()
+model.fit(X_train, y_train)
+
+# Predictions
+y_pred = model.predict(X_test)
+y_pred_proba = model.predict_proba(X_test)[:, 1]
+
+# Calculate metrics
+calculate_all_metrics(y_test, y_pred, y_pred_proba)
+```
+
+### Q27: What is Precision-Recall tradeoff? Demonstrate it.
+```python
+from sklearn.metrics import precision_recall_curve
+import numpy as np
+
+def demonstrate_precision_recall_tradeoff():
+    # Generate imbalanced dataset
+    from sklearn.datasets import make_classification
+    X, y = make_classification(n_samples=1000, n_features=20, 
+                              n_classes=2, weights=[0.9, 0.1], 
+                              random_state=42)
+    
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3)
+    
+    # Train model
+    from sklearn.ensemble import RandomForestClassifier
+    model = RandomForestClassifier(random_state=42)
+    model.fit(X_train, y_train)
+    
+    # Get prediction probabilities
+    y_proba = model.predict_proba(X_test)[:, 1]
+    
+    # Calculate precision and recall at different thresholds
+    precision, recall, thresholds = precision_recall_curve(y_test, y_proba)
+    
+    # Plot Precision-Recall curve
+    plt.figure(figsize=(14, 5))
+    
+    plt.subplot(1, 2, 1)
+    plt.plot(recall, precision, marker='.')
+    plt.xlabel('Recall')
+    plt.ylabel('Precision')
+    plt.title('Precision-Recall Curve')
+    plt.grid(True)
+    
+    # Plot precision and recall vs threshold
+    plt.subplot(1, 2, 2)
+    plt.plot(thresholds, precision[:-1], label='Precision')
+    plt.plot(thresholds, recall[:-1], label='Recall')
+    plt.xlabel('Threshold')
+    plt.ylabel('Score')
+    plt.title('Precision and Recall vs Threshold')
+    plt.legend()
+    plt.grid(True)
+    
+    plt.tight_layout()
+    plt.show()
+    
+    # Test different thresholds
+    print("\nPredictions at different thresholds:")
+    print("-" * 60)
+    for threshold in [0.3, 0.5, 0.7, 0.9]:
+        y_pred_thresh = (y_proba >= threshold).astype(int)
+        prec = precision_score(y_test, y_pred_thresh)
+        rec = recall_score(y_test, y_pred_thresh)
+        f1 = f1_score(y_test, y_pred_thresh)
+        print(f"Threshold {threshold:.1f}: Precision={prec:.3f}, Recall={rec:.3f}, F1={f1:.3f}")
+
+demonstrate_precision_recall_tradeoff()
+```
+
+### Q28: Implement Grid Search and Random Search for hyperparameter tuning.
+```python
+from sklearn.model_selection import GridSearchCV, RandomizedSearchCV
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.datasets import load_iris
+from scipy.stats import randint
+import time
+
+def compare_hyperparameter_search():
+    # Load data
+    iris = load_iris()
+    X, y = iris.data, iris.target
+    
+    # Define parameter space
+    param_grid = {
+        'n_estimators': [10, 50, 100, 200],
+        'max_depth': [None, 10, 20, 30],
+        'min_samples_split': [2, 5, 10],
+        'min_samples_leaf': [1, 2, 4]
+    }
+    
+    param_dist = {
+        'n_estimators': randint(10, 200),
+        'max_depth': [None, 10, 20, 30, 40, 50],
+        'min_samples_split': randint(2, 20),
+        'min_samples_leaf': randint(1, 10)
+    }
+    
+    # Grid Search
+    print("Running Grid Search...")
+    start_time = time.time()
+    
+    grid_search = GridSearchCV(
+        RandomForestClassifier(random_state=42),
+        param_grid,
+        cv=5,
+        scoring='accuracy',
+        n_jobs=-1,
+        verbose=1
+    )
+    grid_search.fit(X, y)
+    
+    grid_time = time.time() - start_time
+    
+    print(f"\nGrid Search Results:")
+    print(f
